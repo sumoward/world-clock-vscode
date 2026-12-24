@@ -1,0 +1,123 @@
+{
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "bugs": {
+    "url": "https://github.com/sumoward/world-clock-vscode/issues"
+  },
+  "categories": [
+    "Other"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "worldClock.configure",
+        "title": "World Clock: Configure"
+      },
+      {
+        "command": "worldClock.refresh",
+        "title": "World Clock: Refresh"
+      }
+    ],
+    "configuration": {
+      "properties": {
+        "worldClock.hour12": {
+          "default": false,
+          "description": "Use 12-hour time instead of 24-hour.",
+          "type": "boolean"
+        },
+        "worldClock.showSeconds": {
+          "default": false,
+          "description": "Show seconds.",
+          "type": "boolean"
+        },
+        "worldClock.theme": {
+          "default": "auto",
+          "description": "Financial Times colour theme. Auto follows the VS Code colour theme.",
+          "enum": [
+            "auto",
+            "light",
+            "dark"
+          ],
+          "type": "string"
+        },
+        "worldClock.zones": {
+          "default": [
+            {
+              "label": "Bangalore",
+              "zone": "Asia/Kolkata"
+            },
+            {
+              "label": "Dublin",
+              "zone": "Europe/Dublin"
+            },
+            {
+              "label": "New York",
+              "zone": "America/New_York"
+            },
+            {
+              "label": "Toronto",
+              "zone": "America/Toronto"
+            }
+          ],
+          "description": "Clocks shown, in order. Add, remove or reorder; click the status bar item to configure interactively.",
+          "items": {
+            "properties": {
+              "label": {
+                "description": "Label shown in the status bar",
+                "type": "string"
+              },
+              "zone": {
+                "description": "IANA time zone, e.g. Europe/Dublin",
+                "type": "string"
+              }
+            },
+            "required": [
+              "zone",
+              "label"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "title": "World Clock"
+    }
+  },
+  "description": "Configurable world clock in the VS Code status bar. Defaults Bangalore, Dublin, New York and Toronto; add/remove/reorder any IANA zone, custom labels, 12/24-hour, seconds, Financial Times colours.",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.3.0"
+  },
+  "displayName": "World Clock \u2014 Bangalore \u00b7 Dublin \u00b7 New York \u00b7 Toronto",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "homepage": "https://github.com/sumoward/world-clock-vscode",
+  "icon": "images/icon.png",
+  "keywords": [
+    "world clock",
+    "time zone",
+    "status bar",
+    "clock",
+    "timezone"
+  ],
+  "license": "MIT",
+  "main": "./out/src/extension.js",
+  "name": "world-clock",
+  "publisher": "sumoward",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sumoward/world-clock-vscode"
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "package": "vsce package",
+    "publish": "vsce publish",
+    "test": "npm run compile && node --test \"out/test/*.test.js\"",
+    "watch": "tsc -watch -p ./"
+  },
+  "version": "1.0.0"
+}
