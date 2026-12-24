@@ -1,43 +1,60 @@
 import * as vscode from "vscode";
 import {
-  ClockConfig, ZoneEntry, allZones, ftColours, isValidZone, moveZone,
-  sanitizeConfig, statusLine, tooltipLines,
+  ClockConfig, DEFAULT_ZONES, ZoneEntry, allZones, ftColours, isValidZone,
+  moveZone, sanitizeConfig, statusLine, tooltipMarkdown,
 } from "./clock";
 
 let item: vscode.StatusBarItem | undefined;
-let timer: ReturnType<typeof setInterval> | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let cachedConfig: ClockConfig | undefined;
 
 function readConfig(): ClockConfig {
   const c = vscode.workspace.getConfiguration("worldClock");
-  return sanitizeConfig({
+  cachedConfig = sanitizeConfig({
     zones: c.get<ZoneEntry[]>("zones"),
     hour12: c.get<boolean>("hour12"),
     showSeconds: c.get<boolean>("showSeconds"),
     theme: c.get<ClockConfig["theme"]>("theme"),
   });
+  return cachedConfig;
 }
+
+function getConfig(): ClockConfig {
+  return cachedConfig ?? readConfig();
+}
+
 async function saveZones(zones: ZoneEntry[]): Promise<void> {
   await vscode.workspace.getConfiguration("worldClock")
     .update("zones", zones, vscode.ConfigurationTarget.Global);
 }
+
+function scheduleNextTick(): void {
+  if (timer) clearTimeout(timer);
+  const cfg = getConfig();
+  const now = Date.now();
+  const delay = cfg.showSeconds
+    ? 1000 - (now % 1000) + 25
+    : 60000 - (now % 60000) + 50;
+  timer = setTimeout(() => {
+    render();
+    scheduleNextTick();
+  }, delay);
+}
+
 function render(): void {
   if (!item) return;
-  const cfg = readConfig();
+  const cfg = getConfig();
   const now = new Date();
   const hostIsDark = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark
     || vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast;
   const colours = ftColours(cfg.theme, hostIsDark);
   item.text = `$(clock) ${statusLine(now, cfg)}`;
-  item.tooltip = new vscode.MarkdownString(
-    ["**World Clock**", "", ...tooltipLines(now, cfg), "",
-     "Click to configure."].join("\n\n"));
-  item.color = colours.foreground;
-  item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
-  // VS Code has no arbitrary status-bar background API; warningBackground is
-  // the closest themed surface. Foreground carries the FT salmon/ink.
-  void colours.background;
+  item.tooltip = new vscode.MarkdownString(tooltipMarkdown(now, cfg));
+  item.color = cfg.theme === "auto" ? undefined : colours.foreground;
+  item.backgroundColor = undefined;
   item.show();
 }
+
 async function configure(): Promise<void> {
   const cfg = readConfig();
   const pick = await vscode.window.showQuickPick([
@@ -49,6 +66,7 @@ async function configure(): Promise<void> {
     { label: `$(clock) Toggle 12/24-hour (now ${cfg.hour12 ? "12h" : "24h"})`, action: "hour12" },
     { label: `$(watch) Toggle seconds (now ${cfg.showSeconds ? "on" : "off"})`, action: "seconds" },
     { label: `$(color-mode) Theme: ${cfg.theme}`, action: "theme" },
+    { label: "$(discard) Reset to defaults", action: "reset" },
     { label: "$(settings-gear) Open settings", action: "settings" },
   ], { placeHolder: "World Clock — configure" });
   if (!pick) return;
@@ -62,13 +80,18 @@ async function configure(): Promise<void> {
       const zone = await vscode.window.showQuickPick(allZones(),
         { placeHolder: "IANA time zone", matchOnDescription: true });
       if (!zone || !isValidZone(zone)) return;
+      const defaultLabel = zone.split("/").pop()?.replace(/_/g, " ") ?? zone;
       const label = await vscode.window.showInputBox({
-        prompt: "Label", value: zone.split("/").pop()?.replace(/_/g, " ") ?? zone });
+        prompt: "Label", value: defaultLabel });
       if (label === undefined) return;
-      await saveZones([...cfg.zones, { zone, label: label || zone }]);
+      await saveZones([...cfg.zones, { zone, label: label.trim() || defaultLabel }]);
       break;
     }
     case "remove": {
+      if (cfg.zones.length <= 1) {
+        vscode.window.showInformationMessage("World Clock: keep at least one time zone.");
+        return;
+      }
       const z = await chooseZone("Remove which zone?");
       if (z) await saveZones(cfg.zones.filter((_, i) => i !== z.index));
       break;
@@ -83,8 +106,9 @@ async function configure(): Promise<void> {
       if (!z) return;
       const label = await vscode.window.showInputBox(
         { prompt: "Label", value: cfg.zones[z.index].label });
-      if (label) {
-        const zones = cfg.zones.map((e, i) => i === z.index ? { ...e, label } : e);
+      const trimmed = label?.trim();
+      if (trimmed) {
+        const zones = cfg.zones.map((e, i) => i === z.index ? { ...e, label: trimmed } : e);
         await saveZones(zones);
       }
       break;
@@ -99,12 +123,22 @@ async function configure(): Promise<void> {
       if (theme) await conf.update("theme", theme, vscode.ConfigurationTarget.Global);
       break;
     }
+    case "reset": {
+      await saveZones(DEFAULT_ZONES.map(z => ({ ...z })));
+      await conf.update("hour12", false, vscode.ConfigurationTarget.Global);
+      await conf.update("showSeconds", false, vscode.ConfigurationTarget.Global);
+      await conf.update("theme", "auto", vscode.ConfigurationTarget.Global);
+      break;
+    }
     case "settings":
       await vscode.commands.executeCommand(
         "workbench.action.openSettings", "@ext:sumoward.world-clock"); break;
   }
+  readConfig();
   render();
+  scheduleNextTick();
 }
+
 export function activate(context: vscode.ExtensionContext): void {
   item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   item.command = "worldClock.configure";
@@ -112,17 +146,35 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(item);
   context.subscriptions.push(
     vscode.commands.registerCommand("worldClock.configure", configure),
-    vscode.commands.registerCommand("worldClock.refresh", render),
+    vscode.commands.registerCommand("worldClock.refresh", () => {
+      readConfig();
+      render();
+      scheduleNextTick();
+    }),
     vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration("worldClock")) render();
+      if (e.affectsConfiguration("worldClock")) {
+        readConfig();
+        render();
+        scheduleNextTick();
+      }
     }),
     vscode.window.onDidChangeActiveColorTheme(render),
   );
+  readConfig();
   render();
-  timer = setInterval(render, 1000);
-  context.subscriptions.push({ dispose: () => { if (timer) clearInterval(timer); } });
+  scheduleNextTick();
+  context.subscriptions.push({
+    dispose: () => {
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      cachedConfig = undefined;
+    },
+  });
 }
+
 export function deactivate(): void {
-  if (timer) clearInterval(timer);
+  if (timer) clearTimeout(timer);
+  timer = undefined;
+  cachedConfig = undefined;
   item?.dispose();
 }

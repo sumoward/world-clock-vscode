@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_ZONES, formatTime, ftColours, isValidZone, moveZone,
-  offsetLabel, sanitizeConfig, statusLine,
+  DEFAULT_ZONES, allZones, escapeMarkdown, formatTime, ftColours, isValidZone,
+  moveZone, offsetLabel, sanitizeConfig, statusLine, tooltipMarkdown,
 } from "../src/clock";
 
 test("defaults are Bangalore, Dublin, New York, Toronto", () => {
@@ -43,4 +43,11 @@ test("FT colours follow theme and host", () => {
   assert.equal(ftColours("light", true).background, "#fff1e5");
   assert.equal(ftColours("auto", true).foreground, "#fff1e5");
   assert.equal(ftColours("auto", false).foreground, "#33302e");
+});
+test("tooltipMarkdown escapes special chars and renders table", () => {
+  assert.equal(escapeMarkdown("A|B*C_D"), "A\\|B\\*C\\_D");
+  const cfg = sanitizeConfig({ zones: [{ zone: "Europe/Dublin", label: "Dub|lin" }] });
+  const md = tooltipMarkdown(new Date("2026-12-24T12:00:00Z"), cfg);
+  assert.match(md, /\| \*\*Dub\\\|lin\*\* \| \*\*12:00\*\* \|/);
+  assert.ok(allZones().length >= 4);
 });

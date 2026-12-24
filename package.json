@@ -113,6 +113,7 @@
     "url": "https://github.com/sumoward/world-clock-vscode"
   },
   "scripts": {
+    "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "package": "vsce package",
     "publish": "vsce publish",
