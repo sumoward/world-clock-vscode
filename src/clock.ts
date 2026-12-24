@@ -65,6 +65,28 @@ export function tooltipLines(date: Date, cfg: ClockConfig): string[] {
   return cfg.zones.map(z =>
     `${z.label} (${z.zone}) — ${formatDay(date, z.zone)} ${formatTime(date, z.zone, cfg)} ${offsetLabel(date, z.zone)}${isDaytime(date, z.zone) ? " · day" : " · night"}`);
 }
+export function escapeMarkdown(text: string): string {
+  return text.replace(/[\\`*_{}[\]()#+\-.!|]/g, "\\$&");
+}
+export function tooltipMarkdown(date: Date, cfg: ClockConfig): string {
+  const rows = cfg.zones.map(z => {
+    const label = escapeMarkdown(z.label);
+    const time = formatTime(date, z.zone, cfg);
+    const day = formatDay(date, z.zone);
+    const offset = offsetLabel(date, z.zone);
+    const tod = isDaytime(date, z.zone) ? "Day" : "Night";
+    return `| **${label}** | **${time}** | ${day} | ${offset} | ${tod} |`;
+  });
+  return [
+    "**World Clock**",
+    "",
+    "| City | Time | Date | Offset | Period |",
+    "| :--- | ---: | :--- | :--- | :--- |",
+    ...rows,
+    "",
+    "_Click to configure._",
+  ].join("\n");
+}
 /** FT palette; VS Code status bar only allows foreground/background overrides. */
 export function ftColours(theme: ClockConfig["theme"], hostIsDark: boolean):
   { foreground: string; background: string } {

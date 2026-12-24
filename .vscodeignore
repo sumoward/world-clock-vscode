@@ -1,9 +1,12 @@
 .vscode/**
+.github/**
 src/**
 test/**
+out/test/**
 tsconfig.json
 **/*.map
 **/*.ts
+*.vsix
 node_modules/**
 docs/**
 wiki/**
