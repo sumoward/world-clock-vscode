@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_ZONES, allZones, escapeMarkdown, formatTime, ftColours, isValidZone,
-  moveZone, offsetLabel, sanitizeConfig, statusLine, tooltipMarkdown,
+  DEFAULT_ZONES, allZones, escapeMarkdown, escapeStatusBarText, formatTime, ftColours, isValidZone,
+  moveZone, offsetLabel, sanitizeConfig, statusLine, tooltipLines, tooltipMarkdown,
 } from "../src/clock";
 
 test("defaults are Bangalore, Dublin, New York, Toronto", () => {
@@ -32,6 +32,24 @@ test("invalid zones rejected, config sanitised with fallback", () => {
   assert.equal(cfg.zones.length, 4);
   assert.equal(cfg.theme, "auto");
 });
+test("preserves label whitespace, truncates long labels, and fills blank labels", () => {
+  const cfg = sanitizeConfig({ zones: [
+    { zone: "Europe/Dublin", label: "  North\t \r\nDublin  " },
+    { zone: "UTC", label: "\n \t" },
+    { zone: "America/Argentina/Buenos_Aires", label: "" },
+    { zone: "Asia/Kolkata", label: "123456789012345678901234567890" },
+  ] });
+  assert.deepEqual(cfg.zones.map(z => z.label), [
+    "  North\t \r\nDublin  ", "UTC", "America/Argentina/Buenos", "123456789012345678901234",
+  ]);
+});
+test("picker zones are unique and sorted, and include UTC and the defaults", () => {
+  const zones = allZones();
+  assert.ok(zones.includes("UTC"));
+  assert.ok(zones.includes("Asia/Kolkata"));
+  for (const { zone } of DEFAULT_ZONES) assert.ok(zones.includes(zone));
+  assert.deepEqual(zones, [...new Set(zones)].sort());
+});
 test("status line and reorder", () => {
   const cfg = sanitizeConfig(undefined);
   assert.match(statusLine(new Date("2026-12-24T18:30:00Z"), cfg),
@@ -50,4 +68,20 @@ test("tooltipMarkdown escapes special chars and renders table", () => {
   const md = tooltipMarkdown(new Date("2026-12-24T12:00:00Z"), cfg);
   assert.match(md, /\| \*\*Dub\\\|lin\*\* \| \*\*12:00\*\* \|/);
   assert.ok(allZones().length >= 4);
+});
+test("escapes codicon syntax in status-bar text without changing plain text", () => {
+  assert.equal(escapeStatusBarText("Dublin 12:00 · UTC 12:00"), "Dublin 12:00 · UTC 12:00");
+  assert.equal(escapeStatusBarText("$(star) Dublin $(clock)"), "\\$(star) Dublin \\$(clock)");
+  assert.equal(escapeStatusBarText(""), "");
+});
+test("clock displays keep whitespace-heavy multiline labels on one line", () => {
+  assert.equal(escapeMarkdown("New\r\nYork\nCity"), "New York City");
+  const cfg = sanitizeConfig({ zones: [{ zone: "America/New_York", label: "  New \t\r\n  York  " }] });
+  const date = new Date("2026-12-24T12:00:00Z");
+  assert.equal(statusLine(date, cfg), "New York 07:00");
+  assert.deepEqual(tooltipLines(date, cfg), ["New York (America/New_York) — Thu 24 Dec 07:00 UTC-5 · day"]);
+  const md = tooltipMarkdown(date, cfg);
+  assert.deepEqual(md.split("\n").filter(line => line.startsWith("| **")), [
+    "| **New York** | **07:00** | Thu 24 Dec | UTC-5 | Day |",
+  ]);
 });
