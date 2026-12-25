@@ -154,8 +154,8 @@ test("configure uses each setting's workspace override if present, otherwise glo
   ]);
 });
 
-test("configure adds a validated custom zone to the workspace's zone list", async t => {
-  const zones = [{ zone: "UTC", label: "UTC" }];
+test("adding a validated custom zone preserves spacing in existing workspace labels", async t => {
+  const zones = [{ zone: "UTC", label: "  Universal\n  Time  " }];
   const { configure, inputs, updates, validation } = setup(t, { zones });
   inputs.push(" US/Eastern ", "East");
   await configure("$(add) Add zone", customZone);
