@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import {
-  ClockConfig, DEFAULT_ZONES, ZoneEntry, allZones, ftColours, isValidZone,
+  ClockConfig, DEFAULT_ZONES, ZoneEntry, allZones, escapeStatusBarText, ftColours, isValidZone,
   moveZone, sanitizeConfig, statusLine, tooltipMarkdown,
 } from "./clock";
 
@@ -23,9 +23,15 @@ function getConfig(): ClockConfig {
   return cachedConfig ?? readConfig();
 }
 
+function configTarget(conf: vscode.WorkspaceConfiguration, key: string): vscode.ConfigurationTarget {
+  return conf.inspect(key)?.workspaceValue !== undefined
+    ? vscode.ConfigurationTarget.Workspace
+    : vscode.ConfigurationTarget.Global;
+}
+
 async function saveZones(zones: ZoneEntry[]): Promise<void> {
-  await vscode.workspace.getConfiguration("worldClock")
-    .update("zones", zones, vscode.ConfigurationTarget.Global);
+  const conf = vscode.workspace.getConfiguration("worldClock");
+  await conf.update("zones", zones, configTarget(conf, "zones"));
 }
 
 function scheduleNextTick(): void {
@@ -48,7 +54,9 @@ function render(): void {
   const hostIsDark = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark
     || vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast;
   const colours = ftColours(cfg.theme, hostIsDark);
-  item.text = `$(clock) ${statusLine(now, cfg)}`;
+  const status = statusLine(now, cfg);
+  item.text = `$(clock) ${escapeStatusBarText(status)}`;
+  item.accessibilityInformation = { label: `World Clock: ${status}`, role: "button" };
   item.tooltip = new vscode.MarkdownString(tooltipMarkdown(now, cfg));
   item.color = cfg.theme === "auto" ? undefined : colours.foreground;
   item.backgroundColor = undefined;
@@ -77,8 +85,15 @@ async function configure(): Promise<void> {
       { placeHolder });
   switch (pick.action) {
     case "add": {
-      const zone = await vscode.window.showQuickPick(allZones(),
-        { placeHolder: "IANA time zone", matchOnDescription: true });
+      const choice = await vscode.window.showQuickPick([
+        { label: "$(edit) Enter custom IANA time zone...", zone: undefined },
+        ...allZones().map(zone => ({ label: zone, zone })),
+      ], { placeHolder: "IANA time zone" });
+      if (!choice) return;
+      const zone = choice.zone ?? (await vscode.window.showInputBox({
+        prompt: "Enter an IANA time zone",
+        validateInput: value => isValidZone(value.trim()) ? undefined : "Enter a valid IANA time zone.",
+      }))?.trim();
       if (!zone || !isValidZone(zone)) return;
       const defaultLabel = zone.split("/").pop()?.replace(/_/g, " ") ?? zone;
       const label = await vscode.window.showInputBox({
@@ -114,20 +129,20 @@ async function configure(): Promise<void> {
       break;
     }
     case "hour12":
-      await conf.update("hour12", !cfg.hour12, vscode.ConfigurationTarget.Global); break;
+      await conf.update("hour12", !cfg.hour12, configTarget(conf, "hour12")); break;
     case "seconds":
-      await conf.update("showSeconds", !cfg.showSeconds, vscode.ConfigurationTarget.Global); break;
+      await conf.update("showSeconds", !cfg.showSeconds, configTarget(conf, "showSeconds")); break;
     case "theme": {
       const theme = await vscode.window.showQuickPick(["auto", "light", "dark"],
         { placeHolder: "Theme (auto follows VS Code)" });
-      if (theme) await conf.update("theme", theme, vscode.ConfigurationTarget.Global);
+      if (theme) await conf.update("theme", theme, configTarget(conf, "theme"));
       break;
     }
     case "reset": {
       await saveZones(DEFAULT_ZONES.map(z => ({ ...z })));
-      await conf.update("hour12", false, vscode.ConfigurationTarget.Global);
-      await conf.update("showSeconds", false, vscode.ConfigurationTarget.Global);
-      await conf.update("theme", "auto", vscode.ConfigurationTarget.Global);
+      await conf.update("hour12", false, configTarget(conf, "hour12"));
+      await conf.update("showSeconds", false, configTarget(conf, "showSeconds"));
+      await conf.update("theme", "auto", configTarget(conf, "theme"));
       break;
     }
     case "settings":

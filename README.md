@@ -7,7 +7,7 @@ Defaults: **Bangalore** (Asia/Kolkata), **Dublin** (Europe/Dublin),
 **New York** (America/New_York), **Toronto** (America/Toronto).
 
 ## Features
-1. Status-bar clocks ticking every second; hover for date, UTC offset and day/night per zone.
+1. Status-bar clocks update every minute by default, or every second when `showSeconds` is enabled; hover for date, UTC offset and day/night per zone.
 2. Click the status bar item to configure: add any IANA zone, remove, move up/down, rename labels, toggle 12/24-hour and seconds, choose theme.
 3. Settings under `worldClock.*` (`zones`, `hour12`, `showSeconds`, `theme`) — edit in Settings UI or `settings.json`.
 4. Financial Times colours where VS Code allows: salmon (#fff1e5), ink (#33302e), claret (#990f3d). `theme: auto` follows the VS Code colour theme; `light`/`dark` override. VS Code exposes no arbitrary status-bar background API, so the foreground carries the FT palette over a themed status-bar surface.

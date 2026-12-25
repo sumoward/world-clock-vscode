@@ -23,7 +23,7 @@ export function isValidZone(zone: unknown): zone is string {
 export function allZones(): string[] {
   const supported = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] })
     .supportedValuesOf?.("timeZone");
-  return supported?.length ? [...supported] : DEFAULT_ZONES.map(z => z.zone);
+  return [...new Set([...(supported ?? []), "UTC", ...DEFAULT_ZONES.map(z => z.zone)])].sort();
 }
 export function formatTime(date: Date, zone: string,
   opts: { hour12?: boolean; showSeconds?: boolean } = {}): string {
@@ -52,7 +52,10 @@ export function sanitizeConfig(raw: Partial<ClockConfig> | undefined | null): Cl
   const cfg: ClockConfig = { ...DEFAULT_CONFIG, ...(raw || {}) };
   cfg.zones = (Array.isArray(cfg.zones) ? cfg.zones : [])
     .filter(z => z && isValidZone(z.zone))
-    .map(z => ({ zone: z.zone, label: String(z.label || z.zone).slice(0, 24) }));
+    .map(z => ({
+      zone: z.zone,
+      label: (String(z.label ?? "").replace(/\s+/g, " ").trim() || z.zone).slice(0, 24),
+    }));
   if (!cfg.zones.length) cfg.zones = DEFAULT_ZONES.map(z => ({ ...z }));
   cfg.hour12 = !!cfg.hour12; cfg.showSeconds = !!cfg.showSeconds;
   if (!["auto", "light", "dark"].includes(cfg.theme)) cfg.theme = "auto";
@@ -66,7 +69,10 @@ export function tooltipLines(date: Date, cfg: ClockConfig): string[] {
     `${z.label} (${z.zone}) — ${formatDay(date, z.zone)} ${formatTime(date, z.zone, cfg)} ${offsetLabel(date, z.zone)}${isDaytime(date, z.zone) ? " · day" : " · night"}`);
 }
 export function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_{}[\]()#+\-.!|]/g, "\\$&");
+  return text.replace(/\r?\n/g, " ").replace(/[\\`*_{}[\]()#+\-.!|]/g, "\\$&");
+}
+export function escapeStatusBarText(text: string): string {
+  return text.replace(/\$\(/g, "\\$(");
 }
 export function tooltipMarkdown(date: Date, cfg: ClockConfig): string {
   const rows = cfg.zones.map(z => {
