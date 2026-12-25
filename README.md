@@ -7,25 +7,24 @@ Defaults: **Bangalore** (Asia/Kolkata), **Dublin** (Europe/Dublin),
 **New York** (America/New_York), **Toronto** (America/Toronto).
 
 ## Features
-1. Status-bar clocks update every minute by default, or every second when `showSeconds` is enabled; hover for date, UTC offset and day/night per zone.
-2. Click the status bar item to configure: add any IANA zone, remove, move up/down, rename labels, toggle 12/24-hour and seconds, choose theme.
-3. Settings under `worldClock.*` (`zones`, `hour12`, `showSeconds`, `theme`) — edit in Settings UI or `settings.json`.
-4. Financial Times colours where VS Code allows: salmon (#fff1e5), ink (#33302e), claret (#990f3d). `theme: auto` follows the VS Code colour theme; `light`/`dark` override. VS Code exposes no arbitrary status-bar background API, so the foreground carries the FT palette over a themed status-bar surface.
+1. Status-bar clocks update every minute by default, or every second when `showSeconds` is enabled. Hover for the local time, date, UTC offset, and day/night for each zone.
+2. Click the clock or run **World Clock: Configure** from the Command Palette. Use **Add zone** to pick a listed zone or select **Enter custom IANA time zone...** for an unlisted one. You can reorder zones, rename labels, and remove zones except for the last one. If the configured list is empty or has no valid zones, the clock shows the four defaults.
+3. Toggle 12/24-hour time or seconds, choose a theme, use **Reset to defaults**, or choose **Open settings**. Changes made through **World Clock: Configure** update each setting's workspace override if one exists, or its user value otherwise. You can also edit `worldClock.zones`, `worldClock.hour12`, `worldClock.showSeconds`, and `worldClock.theme` in the Settings UI or `settings.json`. Run **World Clock: Refresh** to reread settings and redraw the clocks immediately. See the [configuration guide](docs/configure.md).
+4. The `auto` theme leaves the foreground and background to VS Code. Explicit `light` uses ink (`#33302e`) and explicit `dark` uses salmon (`#fff1e5`) for the foreground. No mode overrides the status-bar background.
 
-## Install (local)
-1. `npm install && npm run package` — produces `world-clock-1.0.0.vsix`.
-2. VS Code: Extensions view → `…` → Install from VSIX…, or `code --install-extension world-clock-1.0.0.vsix`.
+## Install
+World Clock requires VS Code 1.85 or later.
+
+- **Marketplace:** Install [World Clock by sumoward](https://marketplace.visualstudio.com/items?itemName=sumoward.world-clock) from the Extensions view, or run `code --install-extension sumoward.world-clock`.
+- **Local build:** Use Node.js 22 (as in CI). From the repository root, run `npm ci && npm run package` to create `world-clock-1.0.0.vsix`. Choose **Extensions → … → Install from VSIX…** or run `code --install-extension world-clock-1.0.0.vsix`.
 
 ## Develop
-1. `npm install`
-2. `npm test` — compiles TypeScript and runs node:test suites (formatting, DST, config sanitising, reorder, FT colours).
-3. Press F5 in VS Code for an Extension Development Host.
+1. Run `npm ci` with Node.js 22.
+2. Run `npm test` to compile TypeScript and run the clock and extension tests.
+3. To try the compiled extension in a VS Code Extension Development Host, run `code --extensionDevelopmentPath="$PWD"` from the repository root. The repository does not include a `.vscode/launch.json`.
 
 ## Publish (Marketplace)
-Publisher `sumoward` must exist on the VS Code Marketplace (Azure DevOps
-organisation + Personal Access Token with Marketplace > Manage scope).
-Then `npx vsce login sumoward` and `npm run publish`, or upload the
-`.vsix` manually at marketplace.visualstudio.com/manage. See docs/publish.md.
+See the [publishing guide](docs/publish.md) for command-line publishing and manual VSIX upload.
 
 MIT licence. Part of the World Clock family:
 [JetBrains](https://github.com/sumoward/world-clock-jetbrains) ·
