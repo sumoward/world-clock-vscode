@@ -93,7 +93,7 @@
   "devDependencies": {
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
-    "@vscode/vsce": "^3.0.0",
+    "@vscode/vsce": "^4.1.1",
     "typescript": "^5.3.0"
   },
   "displayName": "World Clock \u2014 Bangalore \u00b7 Dublin \u00b7 New York \u00b7 Toronto",
