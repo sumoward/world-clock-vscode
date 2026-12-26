@@ -16,7 +16,7 @@ Defaults: **Bangalore** (Asia/Kolkata), **Dublin** (Europe/Dublin),
 World Clock requires VS Code 1.85 or later.
 
 - **Marketplace:** Install [World Clock by sumoward](https://marketplace.visualstudio.com/items?itemName=sumoward.world-clock) from the Extensions view, or run `code --install-extension sumoward.world-clock`.
-- **Local build:** Use Node.js 22 (as in CI). From the repository root, run `npm ci && npm run package` to create `world-clock-1.0.0.vsix`. Choose **Extensions → … → Install from VSIX…** or run `code --install-extension world-clock-1.0.0.vsix`.
+- **Local build:** Use Node.js 22 (as in CI). From the repository root, run `npm ci && npm run package` to create `world-clock-1.1.0.vsix`. Choose **Extensions → … → Install from VSIX…** or run `code --install-extension world-clock-1.1.0.vsix`.
 
 ## Develop
 1. Run `npm ci` with Node.js 22.
