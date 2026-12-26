@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   DEFAULT_ZONES, allZones, escapeMarkdown, escapeStatusBarText, formatTime, ftColours, isValidZone,
   moveZone, offsetLabel, sanitizeConfig, statusLine, tooltipLines, tooltipMarkdown,
@@ -84,4 +86,11 @@ test("clock displays keep whitespace-heavy multiline labels on one line", () => 
   assert.deepEqual(md.split("\n").filter(line => line.startsWith("| **")), [
     "| **New York** | **07:00** | Thu 24 Dec | UTC-5 | Day |",
   ]);
+});
+test("tooltip shows angle brackets, tildes and ampersands in labels literally", () => {
+  assert.equal(escapeMarkdown("<HQ> ~~a~~ &amp;"), "\\<HQ\\> \\~\\~a\\~\\~ \\&amp;");
+});
+test("manifest keeps the clock enabled in untrusted workspaces", () => {
+  const manifest = JSON.parse(readFileSync(join(__dirname, "../../package.json"), "utf8"));
+  assert.equal(manifest.capabilities.untrustedWorkspaces.supported, true);
 });

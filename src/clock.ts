@@ -73,7 +73,7 @@ export function tooltipLines(date: Date, cfg: ClockConfig): string[] {
     `${displayLabel(z)} (${z.zone}) — ${formatDay(date, z.zone)} ${formatTime(date, z.zone, cfg)} ${offsetLabel(date, z.zone)}${isDaytime(date, z.zone) ? " · day" : " · night"}`);
 }
 export function escapeMarkdown(text: string): string {
-  return text.replace(/\r?\n/g, " ").replace(/[\\`*_{}[\]()#+\-.!|]/g, "\\$&");
+  return text.replace(/\r?\n/g, " ").replace(/[\\`*_{}[\]()#+\-.!|<>~&]/g, "\\$&");
 }
 export function escapeStatusBarText(text: string): string {
   return text.replace(/\$\(/g, "\\$(");
