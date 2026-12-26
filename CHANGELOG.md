@@ -1,12 +1,14 @@
 # Changelog
 
-## [Unreleased]
+## 1.1.0 — 2026-12-26
 
-- Aligned updates with minute or second boundaries, added a tabular hover tooltip and an accessible status-bar label, and let VS Code supply the status-bar colours in auto mode. Added compilation before packaging and CI checks for tests and VSIX creation. (#1)
+- Aligned clock updates with minute or second boundaries, added a tabular hover tooltip and an accessible status-bar label, and let VS Code supply the status-bar colours in auto mode. (#1)
+- Added **Reset to defaults**, prevented removing the last clock, and made **World Clock: Refresh** reread settings and reschedule updates. (#1, #7)
 - Fixed configuration changes to respect existing workspace overrides per setting. Added custom IANA time zone entry and ensured the picker lists UTC and the default zones. (#7)
-- Preserved existing label whitespace when saving zones, kept display labels on one line, and escaped labels in the status bar and tooltip. Added tests for the extension lifecycle, refresh, and configuration. (#7)
-- The clock now runs in Restricted Mode (untrusted folders) instead of being disabled.
-- Fixed the hover tooltip dropping or reformatting labels containing `<`, `>`, `~` or `&`.
+- Preserved existing label whitespace when saving zones, kept display labels on one line, and escaped labels in the status bar and tooltip. Fixed tooltip labels containing `<`, `>`, `~` or `&` being dropped or reformatted. (#7, #9)
+- Enabled the clock in Restricted Mode (untrusted folders). (#9)
+- Updated the README and wiki with Marketplace and local installation, configuration, and publishing instructions. (#8)
+- Added the extension icon to the repository, compilation before packaging, CI checks for tests and VSIX creation, and Dependabot updates. Expanded tests for the extension lifecycle, refresh, and configuration. (#1, #7)
 
 ## 1.0.0 — 2026-12-24
 - Initial release: status-bar world clock, defaults Bangalore/Dublin/New York/Toronto, click-to-configure (add/remove/reorder/rename, 12/24h, seconds, theme auto/light/dark), FT colours.

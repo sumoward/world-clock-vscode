@@ -9,4 +9,4 @@ Install [World Clock by sumoward](https://marketplace.visualstudio.com/items?ite
 ## Build and install a local VSIX
 
 1. From the repository root, use Node.js 22 (the version used in CI) and run `npm ci && npm run package`.
-2. In the Extensions view, choose **… → Install from VSIX…** and select `world-clock-1.0.0.vsix`, or run `code --install-extension world-clock-1.0.0.vsix`.
+2. In the Extensions view, choose **… → Install from VSIX…** and select `world-clock-1.1.0.vsix`, or run `code --install-extension world-clock-1.1.0.vsix`.
