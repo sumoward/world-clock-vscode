@@ -5,6 +5,11 @@
   "bugs": {
     "url": "https://github.com/sumoward/world-clock-vscode/issues"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
   "categories": [
     "Other"
   ],
