@@ -3,6 +3,7 @@ const flagAccents = new Map<string, string>();
 const accentsByCountry: [accent: string, zones: string][] = [
   ["#dc2626", "Europe/Andorra"], // AD
   ["#dc2626", "Asia/Dubai"], // AE
+  ["#242424", "Asia/Kabul"], // AF
   ["#f5a623", "America/Antigua"], // AG
   ["#0057b8", "America/Anguilla"], // AI
   ["#dc2626", "Europe/Tirane"], // AL
@@ -26,6 +27,7 @@ const accentsByCountry: [accent: string, zones: string][] = [
   ["#00843d", "Africa/Porto-Novo"], // BJ
   ["#0057b8", "America/St_Barthelemy"], // BL
   ["#dc2626", "Atlantic/Bermuda"], // BM
+  ["#f5c400", "Asia/Brunei"], // BN
   ["#078930", "America/La_Paz"], // BO
   ["#0057b8", "America/Kralendijk"], // BQ
   ["#00843d", "America/Araguaina America/Bahia America/Belem America/Boa_Vista America/Campo_Grande America/Cuiaba America/Eirunepe America/Fortaleza America/Maceio America/Manaus America/Noronha America/Porto_Acre America/Porto_Velho America/Recife America/Rio_Branco America/Santarem America/Sao_Paulo Brazil/Acre Brazil/DeNoronha Brazil/East Brazil/West"], // BR
@@ -101,6 +103,7 @@ const accentsByCountry: [accent: string, zones: string][] = [
   ["#62a6dc", "Asia/Jerusalem Asia/Tel_Aviv Israel"], // IL
   ["#dc2626", "Europe/Isle_of_Man"], // IM
   ["#f5a623", "Asia/Calcutta Asia/Kolkata"], // IN
+  ["#0057b8", "Indian/Chagos"], // IO
   ["#dc2626", "Asia/Baghdad"], // IQ
   ["#00843d", "Asia/Tehran Iran"], // IR
   ["#0057b8", "Atlantic/Reykjavik Iceland"], // IS
@@ -150,6 +153,7 @@ const accentsByCountry: [accent: string, zones: string][] = [
   ["#dc2626", "Europe/Malta"], // MT
   ["#00843d", "Indian/Mauritius"], // MU
   ["#dc2626", "Indian/Maldives"], // MV
+  ["#dc2626", "Africa/Blantyre"], // MW
   ["#00843d", "America/Bahia_Banderas America/Cancun America/Chihuahua America/Ciudad_Juarez America/Ensenada America/Hermosillo America/Matamoros America/Mazatlan America/Merida America/Mexico_City America/Monterrey America/Ojinaga America/Santa_Isabel America/Tijuana Mexico/BajaNorte Mexico/BajaSur Mexico/General"], // MX
   ["#023f88", "Asia/Kuala_Lumpur Asia/Kuching"], // MY
   ["#00843d", "Africa/Maputo"], // MZ
@@ -173,6 +177,7 @@ const accentsByCountry: [accent: string, zones: string][] = [
   ["#0057b8", "Asia/Manila"], // PH
   ["#00843d", "Asia/Karachi"], // PK
   ["#dc2626", "Europe/Warsaw Poland"], // PL
+  ["#0057b8", "America/Miquelon"], // PM
   ["#0057b8", "Pacific/Pitcairn"], // PN
   ["#a6192e", "America/Puerto_Rico"], // PR
   ["#dc2626", "Asia/Gaza Asia/Hebron"], // PS
@@ -187,11 +192,13 @@ const accentsByCountry: [accent: string, zones: string][] = [
   ["#00843d", "Africa/Kigali"], // RW
   ["#00843d", "Asia/Riyadh"], // SA
   ["#0057b8", "Pacific/Guadalcanal"], // SB
+  ["#0057b8", "Indian/Mahe"], // SC
   ["#a6192e", "Africa/Khartoum"], // SD
   ["#f5a623", "Europe/Stockholm"], // SE
   ["#dc2626", "Asia/Singapore Singapore"], // SG
   ["#0057b8", "Atlantic/St_Helena"], // SH
   ["#a6192e", "Europe/Ljubljana"], // SI
+  ["#dc2626", "Arctic/Longyearbyen"], // SJ
   ["#0057b8", "Europe/Bratislava"], // SK
   ["#0057b8", "Africa/Freetown"], // SL
   ["#0057b8", "Europe/San_Marino"], // SM

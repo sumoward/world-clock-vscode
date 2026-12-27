@@ -72,6 +72,16 @@ test("default clock zones, aliases, and zones sharing offsets get national accen
   assert.equal(flagAccent("US/Eastern"), flagAccent("America/New_York"));
   assert.notEqual(flagAccent("Europe/Amsterdam"), flagAccent("Europe/Berlin"));
 });
+test("all picker zones have a flag accent except generic offsets and international stations", () => {
+  const nonNational = new Set([
+    "UTC", "Antarctica/Casey", "Antarctica/Davis", "Antarctica/DumontDUrville",
+    "Antarctica/Mawson", "Antarctica/McMurdo", "Antarctica/Palmer", "Antarctica/Rothera",
+    "Antarctica/Syowa", "Antarctica/Troll", "Antarctica/Vostok",
+  ]);
+  const unassigned = allZones().filter(zone =>
+    !nonNational.has(zone) && !zone.startsWith("Etc/") && !flagAccent(zone));
+  assert.deepEqual(unassigned, []);
+});
 test("zone colour overrides are per entry, with invalid values falling back", () => {
   const cfg = sanitizeConfig({ zones: [
     { zone: "Europe/Dublin", label: "Default" },
