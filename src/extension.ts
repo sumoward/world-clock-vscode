@@ -117,6 +117,14 @@ function render(): void {
 
 async function configure(): Promise<void> {
   const cfg = readConfig();
+  const conf = vscode.workspace.getConfiguration("worldClock");
+  const rawZones = conf.get<ZoneEntry[]>("zones");
+  const zones = Array.isArray(rawZones) ? [...rawZones] : [];
+  const zoneIndices = zones.flatMap((entry, index) => entry && isValidZone(entry.zone) ? [index] : []);
+  if (!zoneIndices.length) {
+    zoneIndices.push(...DEFAULT_ZONES.map((_, index) => zones.length + index));
+    zones.push(...DEFAULT_ZONES);
+  }
   const pick = await vscode.window.showQuickPick([
     { label: "$(add) Add zone", action: "add" },
     { label: "$(trash) Remove zone", action: "remove" },
@@ -130,10 +138,9 @@ async function configure(): Promise<void> {
     { label: "$(settings-gear) Open settings", action: "settings" },
   ], { placeHolder: "World Clock — configure" });
   if (!pick) return;
-  const conf = vscode.workspace.getConfiguration("worldClock");
   const chooseZone = async (placeHolder: string) =>
     vscode.window.showQuickPick(
-      cfg.zones.map((z, i) => ({ label: `${z.label} — ${z.zone}`, index: i })),
+      cfg.zones.map((z, i) => ({ label: `${z.label} — ${z.zone}`, index: i, rawIndex: zoneIndices[i] })),
       { placeHolder });
   switch (pick.action) {
     case "add": {
@@ -151,7 +158,7 @@ async function configure(): Promise<void> {
       const label = await vscode.window.showInputBox({
         prompt: "Label", value: defaultLabel });
       if (label === undefined) return;
-      await saveZones([...cfg.zones, { zone, label: label.trim() || defaultLabel }]);
+      await saveZones([...zones, { zone, label: label.trim() || defaultLabel }]);
       break;
     }
     case "remove": {
@@ -160,22 +167,27 @@ async function configure(): Promise<void> {
         return;
       }
       const z = await chooseZone("Remove which zone?");
-      if (z) await saveZones(cfg.zones.filter((_, i) => i !== z.index));
+      if (z) await saveZones(zones.filter((_, i) => i !== z.rawIndex));
       break;
     }
     case "up": case "down": {
       const z = await chooseZone(`Move which zone ${pick.action}?`);
-      if (z) await saveZones(moveZone(cfg.zones, z.index, pick.action === "up" ? -1 : 1));
+      if (z) {
+        const neighbor = zoneIndices[z.index + (pick.action === "up" ? -1 : 1)];
+        if (neighbor !== undefined) await saveZones(moveZone(zones, z.rawIndex, neighbor - z.rawIndex));
+      }
       break;
     }
     case "rename": {
       const z = await chooseZone("Rename which label?");
       if (!z) return;
+      const entry = zones[z.rawIndex];
       const label = await vscode.window.showInputBox(
-        { prompt: "Label", value: cfg.zones[z.index].label });
+        { prompt: "Label", value: typeof entry.label === "string" && entry.label.trim()
+          ? entry.label : cfg.zones[z.index].label });
       const trimmed = label?.trim();
       if (trimmed) {
-        const zones = cfg.zones.map((e, i) => i === z.index ? { ...e, label: trimmed } : e);
+        zones[z.rawIndex] = { ...entry, label: trimmed };
         await saveZones(zones);
       }
       break;

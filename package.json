@@ -135,5 +135,5 @@
     "test": "npm run compile && node --test \"out/test/*.test.js\"",
     "watch": "tsc -watch -p ./"
   },
-  "version": "1.2.0"
+  "version": "1.2.1"
 }

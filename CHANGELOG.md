@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 — 2026-12-27
+
+- Preserve full labels, colour overrides, and other entries in `worldClock.zones` when adding, removing, moving, or renaming clocks.
+
 ## 1.2.0 — 2026-12-27
 
 - Give each status-bar clock a national flag accent, with a Financial Times fallback for zones without a national colour. Add optional per-clock hex overrides and a setting to turn region colours off. Default shades adapt to light and dark themes; overrides retain their exact colour, and high contrast themes retain VS Code's own foreground.

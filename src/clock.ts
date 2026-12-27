@@ -139,7 +139,7 @@ export function regionColour(zone: ZoneEntry, hostIsDark: boolean, surface: stri
   }
   return undefined;
 }
-export function moveZone(zones: ZoneEntry[], index: number, delta: -1 | 1): ZoneEntry[] {
+export function moveZone(zones: ZoneEntry[], index: number, delta: number): ZoneEntry[] {
   const next = [...zones]; const j = index + delta;
   if (index < 0 || index >= next.length || j < 0 || j >= next.length) return next;
   [next[index], next[j]] = [next[j], next[index]];
