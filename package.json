@@ -31,6 +31,11 @@
           "description": "Use 12-hour time instead of 24-hour.",
           "type": "boolean"
         },
+        "worldClock.regionColors": {
+          "default": true,
+          "description": "Colour each region in the status bar with its national colour (or custom zone hex). Disable to inherit VS Code's status bar foreground on coloured status bar themes.",
+          "type": "boolean"
+        },
         "worldClock.showSeconds": {
           "default": false,
           "description": "Show seconds.",

@@ -59,7 +59,7 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
   });
   const vscode = {
     ConfigurationTarget,
-    ColorThemeKind: { Dark: 2, HighContrast: 3 },
+    ColorThemeKind: { Dark: 2, HighContrast: 3, HighContrastLight: 4 },
     StatusBarAlignment: { Right: 2 },
     MarkdownString: class {
       constructor(readonly value: string) {}
@@ -203,13 +203,25 @@ test("configure does not write zones for cancelled or invalid custom input", asy
 });
 
 test("renders distinct national colours per region and allows custom colour overrides", async t => {
-  const { items, configure, inputs, updates } = setup(t, { zones: DEFAULT_ZONES, theme: "light" });
+  const longZones = [
+    { zone: "Asia/Kolkata", label: "Bangalore" },
+    { zone: "Europe/Dublin", label: "Dublin Customer Support Team" },
+    { zone: "America/New_York", label: "New York" },
+    { zone: "America/Toronto", label: "Toronto" },
+  ];
+  const { items, configure, inputs, updates } = setup(t, { zones: longZones, theme: "light" });
   assert.equal(items.length, 4);
+  assert.deepEqual(items.map(i => i.name), ["World Clock", "World Clock", "World Clock", "World Clock"]);
   assert.deepEqual(items.map(i => i.color), ["#B34700", "#0C7038", "#1D4ED8", "#C8102E"]);
 
   inputs.push("#6D28D9");
-  await configure("$(symbol-color) Set zone colour", "Dublin — Europe/Dublin", "$(edit) Enter custom hex colour (#RRGGBB)...");
+  await configure("$(symbol-color) Set zone colour", "Bangalore — Asia/Kolkata", "$(edit) Enter custom hex colour (#RRGGBB)...");
   assert.equal(updates.length, 1);
-  assert.equal((updates[0][1] as { color?: string }[])[1].color, "#6D28D9");
-  assert.equal(items[1].color, "#6D28D9");
+  const saved = updates[0][1] as { label: string; color?: string }[];
+  assert.equal(saved[0].color, "#6D28D9");
+  assert.equal(saved[1].label, "Dublin Customer Support Team");
+  assert.equal(items[0].color, "#6D28D9");
+
+  await configure("$(paintcan) Toggle region colours (now on)");
+  assert.deepEqual(items.map(i => i.color), [undefined, undefined, undefined, undefined]);
 });

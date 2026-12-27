@@ -4,6 +4,7 @@ export interface ColorPair { light: string; dark: string; }
 export interface ClockConfig {
   hour12: boolean;
   showSeconds: boolean;
+  regionColors: boolean;
   theme: "auto" | "light" | "dark";
   zones: ZoneEntry[];
 }
@@ -14,7 +15,7 @@ export const DEFAULT_ZONES: ZoneEntry[] = [
   { zone: "America/Toronto", label: "Toronto" },
 ];
 export const DEFAULT_CONFIG: ClockConfig = {
-  hour12: false, showSeconds: false, theme: "auto", zones: DEFAULT_ZONES,
+  hour12: false, showSeconds: false, regionColors: true, theme: "auto", zones: DEFAULT_ZONES,
 };
 
 const PALETTE: Record<string, ColorPair> = {
@@ -226,6 +227,7 @@ export function sanitizeConfig(raw: Partial<ClockConfig> | undefined | null): Cl
     });
   if (!cfg.zones.length) cfg.zones = DEFAULT_ZONES.map(z => ({ ...z }));
   cfg.hour12 = !!cfg.hour12; cfg.showSeconds = !!cfg.showSeconds;
+  cfg.regionColors = raw?.regionColors !== false;
   if (!["auto", "light", "dark"].includes(cfg.theme)) cfg.theme = "auto";
   return cfg;
 }

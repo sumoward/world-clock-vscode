@@ -16,6 +16,7 @@ function readConfig(): ClockConfig {
     zones: c.get<ZoneEntry[]>("zones"),
     hour12: c.get<boolean>("hour12"),
     showSeconds: c.get<boolean>("showSeconds"),
+    regionColors: c.get<boolean>("regionColors"),
     theme: c.get<ClockConfig["theme"]>("theme"),
   });
   return cachedConfig;
@@ -45,7 +46,7 @@ function syncItemPool(count: number): void {
     const sb = vscode.window.createStatusBarItem(
       vscode.StatusBarAlignment.Right, BASE_PRIORITY - idx);
     sb.command = "worldClock.configure";
-    sb.name = `World Clock (${idx + 1})`;
+    sb.name = "World Clock";
     items.push(sb);
   }
 }
@@ -67,8 +68,11 @@ function render(): void {
   const cfg = getConfig();
   syncItemPool(cfg.zones.length);
   const now = new Date();
-  const hostIsDark = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark
-    || vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast;
+  const themeKind = vscode.window.activeColorTheme.kind;
+  const isHighContrast = themeKind === vscode.ColorThemeKind.HighContrast
+    || themeKind === vscode.ColorThemeKind.HighContrastLight;
+  const hostIsDark = themeKind === vscode.ColorThemeKind.Dark
+    || themeKind === vscode.ColorThemeKind.HighContrast;
   const isDark = cfg.theme === "dark" || (cfg.theme === "auto" && hostIsDark);
   const tooltip = new vscode.MarkdownString(tooltipMarkdown(now, cfg));
   cfg.zones.forEach((z, idx) => {
@@ -79,7 +83,7 @@ function render(): void {
       : escapeStatusBarText(text);
     sb.accessibilityInformation = { label: `World Clock: ${text}`, role: "button" };
     sb.tooltip = tooltip;
-    sb.color = resolveZoneColor(z, isDark);
+    sb.color = (cfg.regionColors && !isHighContrast) ? resolveZoneColor(z, isDark) : undefined;
     sb.backgroundColor = undefined;
     sb.show();
   });
@@ -94,6 +98,7 @@ async function configure(): Promise<void> {
     { label: "$(arrow-down) Move zone down", action: "down" },
     { label: "$(edit) Rename label", action: "rename" },
     { label: "$(symbol-color) Set zone colour", action: "colour" },
+    { label: `$(paintcan) Toggle region colours (now ${cfg.regionColors ? "on" : "off"})`, action: "regionColors" },
     { label: `$(clock) Toggle 12/24-hour (now ${cfg.hour12 ? "12h" : "24h"})`, action: "hour12" },
     { label: `$(watch) Toggle seconds (now ${cfg.showSeconds ? "on" : "off"})`, action: "seconds" },
     { label: `$(color-mode) Theme: ${cfg.theme}`, action: "theme" },
@@ -177,15 +182,30 @@ async function configure(): Promise<void> {
       } else {
         nextColor = normalizeHexColor(choice.value);
       }
-      const zones = cfg.zones.map((e, i) => {
-        if (i !== z.index) return e;
-        const copy: ZoneEntry = { zone: e.zone, label: e.label };
-        if (nextColor) copy.color = nextColor;
-        return copy;
-      });
-      await saveZones(zones);
+      // Update only the target entry's color on the raw settings array so
+      // long labels or unrelated entries are never truncated by display sanitization.
+      const rawZones = conf.get<ZoneEntry[]>("zones");
+      const validRawIndices = Array.isArray(rawZones)
+        ? rawZones.reduce<number[]>((acc, e, idx) => {
+          if (e && isValidZone(e.zone)) acc.push(idx);
+          return acc;
+        }, [])
+        : [];
+      const baseZones: ZoneEntry[] = validRawIndices.length > 0 && Array.isArray(rawZones)
+        ? rawZones.map(e => (e && typeof e === "object" ? { ...e } : e))
+        : DEFAULT_ZONES.map(e => ({ ...e }));
+      const rawIdx = validRawIndices.length > 0 ? validRawIndices[z.index] : z.index;
+      if (rawIdx !== undefined && baseZones[rawIdx]) {
+        const updated: ZoneEntry = { ...baseZones[rawIdx] };
+        if (nextColor) updated.color = nextColor;
+        else delete updated.color;
+        baseZones[rawIdx] = updated;
+      }
+      await saveZones(baseZones);
       break;
     }
+    case "regionColors":
+      await conf.update("regionColors", !cfg.regionColors, configTarget(conf, "regionColors")); break;
     case "hour12":
       await conf.update("hour12", !cfg.hour12, configTarget(conf, "hour12")); break;
     case "seconds":
