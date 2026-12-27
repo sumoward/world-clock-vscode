@@ -68,6 +68,11 @@
           "description": "Clocks shown, in order. Add, remove or reorder; click the status bar item to configure interactively.",
           "items": {
             "properties": {
+              "color": {
+                "description": "Optional hex colour override (#RRGGBB). Omit to use the region's national colour default (readable in light and dark themes).",
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
               "label": {
                 "description": "Label shown in the status bar",
                 "type": "string"

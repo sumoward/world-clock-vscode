@@ -23,12 +23,30 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
     theme: "auto",
   };
   const updates: [string, unknown, number][] = [];
-  const item = {
-    text: "",
-    command: undefined,
-    accessibilityInformation: undefined as { label: string; role?: string } | undefined,
-    show: t.mock.fn(),
-    dispose: t.mock.fn(),
+  type MockItem = {
+    text: string;
+    color?: string;
+    backgroundColor?: unknown;
+    command: string | undefined;
+    name?: string;
+    tooltip?: unknown;
+    accessibilityInformation: { label: string; role?: string } | undefined;
+    show: ReturnType<typeof t.mock.fn>;
+    dispose: ReturnType<typeof t.mock.fn>;
+  };
+  const items: MockItem[] = [];
+  const createItem = (): MockItem => {
+    const sb: MockItem = {
+      text: "",
+      color: undefined,
+      backgroundColor: undefined,
+      command: undefined,
+      accessibilityInformation: undefined,
+      show: t.mock.fn(),
+      dispose: t.mock.fn(),
+    };
+    items.push(sb);
+    return sb;
   };
   const pending = new Set<ReturnType<typeof setTimeout>>();
   t.mock.method(globalThis, "setTimeout", () => {
@@ -48,7 +66,7 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
     },
     window: {
       activeColorTheme: { kind: 2 },
-      createStatusBarItem: () => item,
+      createStatusBarItem: createItem,
       onDidChangeActiveColorTheme: () => ({ dispose() {} }),
       async showQuickPick(items: Pick[]) {
         assert.ok(picks.length, "unexpected quick pick");
@@ -105,7 +123,11 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
     assert.equal(picks.length, 0);
     assert.equal(inputs.length, 0);
   }
-  return { extension, subscriptions, commands, item, pending, updates, inputs, validation, configure };
+  return {
+    extension, subscriptions, commands, items,
+    get item() { return items[0]; },
+    pending, updates, inputs, validation, configure,
+  };
 }
 
 test("activation renders an accessible status bar and refresh does not add a second timer", t => {
@@ -113,6 +135,7 @@ test("activation renders an accessible status bar and refresh does not add a sec
   assert.equal(item.command, "worldClock.configure");
   assert.equal(item.show.mock.callCount(), 1);
   assert.match(item.text, /^\$\(clock\) \\\$\(star\) Dublin /);
+  assert.equal(item.color, "#4ADE80");
   assert.deepEqual(item.accessibilityInformation, {
     label: "World Clock: " + item.text.slice("$(clock) ".length).replace("\\", ""),
     role: "button",
@@ -177,4 +200,16 @@ test("configure does not write zones for cancelled or invalid custom input", asy
   }
   assert.deepEqual(validation, ["Enter a valid IANA time zone.", "Enter a valid IANA time zone."]);
   assert.deepEqual(updates, []);
+});
+
+test("renders distinct national colours per region and allows custom colour overrides", async t => {
+  const { items, configure, inputs, updates } = setup(t, { zones: DEFAULT_ZONES, theme: "light" });
+  assert.equal(items.length, 4);
+  assert.deepEqual(items.map(i => i.color), ["#B34700", "#0C7038", "#1D4ED8", "#C8102E"]);
+
+  inputs.push("#6D28D9");
+  await configure("$(symbol-color) Set zone colour", "Dublin — Europe/Dublin", "$(edit) Enter custom hex colour (#RRGGBB)...");
+  assert.equal(updates.length, 1);
+  assert.equal((updates[0][1] as { color?: string }[])[1].color, "#6D28D9");
+  assert.equal(items[1].color, "#6D28D9");
 });

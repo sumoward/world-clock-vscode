@@ -1,10 +1,12 @@
 import * as vscode from "vscode";
 import {
-  ClockConfig, DEFAULT_ZONES, ZoneEntry, allZones, escapeStatusBarText, ftColours, isValidZone,
-  moveZone, sanitizeConfig, statusLine, tooltipMarkdown,
+  COLOUR_PRESETS, ClockConfig, DEFAULT_ZONES, ZoneEntry, allZones, escapeStatusBarText,
+  isValidZone, moveZone, normalizeHexColor, resolveZoneColor, sanitizeConfig, tooltipMarkdown,
+  zoneStatusText,
 } from "./clock";
 
-let item: vscode.StatusBarItem | undefined;
+const BASE_PRIORITY = 100;
+let items: vscode.StatusBarItem[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let cachedConfig: ClockConfig | undefined;
 
@@ -34,6 +36,20 @@ async function saveZones(zones: ZoneEntry[]): Promise<void> {
   await conf.update("zones", zones, configTarget(conf, "zones"));
 }
 
+function syncItemPool(count: number): void {
+  while (items.length > count) {
+    items.pop()?.dispose();
+  }
+  while (items.length < count) {
+    const idx = items.length;
+    const sb = vscode.window.createStatusBarItem(
+      vscode.StatusBarAlignment.Right, BASE_PRIORITY - idx);
+    sb.command = "worldClock.configure";
+    sb.name = `World Clock (${idx + 1})`;
+    items.push(sb);
+  }
+}
+
 function scheduleNextTick(): void {
   if (timer) clearTimeout(timer);
   const cfg = getConfig();
@@ -48,19 +64,25 @@ function scheduleNextTick(): void {
 }
 
 function render(): void {
-  if (!item) return;
   const cfg = getConfig();
+  syncItemPool(cfg.zones.length);
   const now = new Date();
   const hostIsDark = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark
     || vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast;
-  const colours = ftColours(cfg.theme, hostIsDark);
-  const status = statusLine(now, cfg);
-  item.text = `$(clock) ${escapeStatusBarText(status)}`;
-  item.accessibilityInformation = { label: `World Clock: ${status}`, role: "button" };
-  item.tooltip = new vscode.MarkdownString(tooltipMarkdown(now, cfg));
-  item.color = cfg.theme === "auto" ? undefined : colours.foreground;
-  item.backgroundColor = undefined;
-  item.show();
+  const isDark = cfg.theme === "dark" || (cfg.theme === "auto" && hostIsDark);
+  const tooltip = new vscode.MarkdownString(tooltipMarkdown(now, cfg));
+  cfg.zones.forEach((z, idx) => {
+    const sb = items[idx];
+    const text = zoneStatusText(now, z, cfg);
+    sb.text = idx === 0
+      ? `$(clock) ${escapeStatusBarText(text)}`
+      : escapeStatusBarText(text);
+    sb.accessibilityInformation = { label: `World Clock: ${text}`, role: "button" };
+    sb.tooltip = tooltip;
+    sb.color = resolveZoneColor(z, isDark);
+    sb.backgroundColor = undefined;
+    sb.show();
+  });
 }
 
 async function configure(): Promise<void> {
@@ -71,6 +93,7 @@ async function configure(): Promise<void> {
     { label: "$(arrow-up) Move zone up", action: "up" },
     { label: "$(arrow-down) Move zone down", action: "down" },
     { label: "$(edit) Rename label", action: "rename" },
+    { label: "$(symbol-color) Set zone colour", action: "colour" },
     { label: `$(clock) Toggle 12/24-hour (now ${cfg.hour12 ? "12h" : "24h"})`, action: "hour12" },
     { label: `$(watch) Toggle seconds (now ${cfg.showSeconds ? "on" : "off"})`, action: "seconds" },
     { label: `$(color-mode) Theme: ${cfg.theme}`, action: "theme" },
@@ -81,7 +104,10 @@ async function configure(): Promise<void> {
   const conf = vscode.workspace.getConfiguration("worldClock");
   const chooseZone = async (placeHolder: string) =>
     vscode.window.showQuickPick(
-      cfg.zones.map((z, i) => ({ label: `${z.label} — ${z.zone}`, index: i })),
+      cfg.zones.map((z, i) => ({
+        label: `${z.label} — ${z.zone}${z.color ? ` (${z.color})` : ""}`,
+        index: i,
+      })),
       { placeHolder });
   switch (pick.action) {
     case "add": {
@@ -128,6 +154,38 @@ async function configure(): Promise<void> {
       }
       break;
     }
+    case "colour": {
+      const z = await chooseZone("Set colour for which zone?");
+      if (!z) return;
+      const current = cfg.zones[z.index];
+      const choice = await vscode.window.showQuickPick([
+        { label: "$(sparkle) Auto (national colour default)", value: "" },
+        { label: "$(edit) Enter custom hex colour (#RRGGBB)...", value: "__custom__" },
+        ...COLOUR_PRESETS.map(p => ({ label: `${p.name} (${p.hex})`, value: p.hex })),
+      ], { placeHolder: `Colour for ${current.label}` });
+      if (!choice) return;
+      let nextColor: string | undefined;
+      if (choice.value === "__custom__") {
+        const entered = await vscode.window.showInputBox({
+          prompt: "Hex colour (#RRGGBB) or leave blank for national default",
+          value: current.color ?? "",
+          validateInput: v => !v.trim() || normalizeHexColor(v)
+            ? undefined : "Enter a hex colour like #0C7038.",
+        });
+        if (entered === undefined) return;
+        nextColor = normalizeHexColor(entered);
+      } else {
+        nextColor = normalizeHexColor(choice.value);
+      }
+      const zones = cfg.zones.map((e, i) => {
+        if (i !== z.index) return e;
+        const copy: ZoneEntry = { zone: e.zone, label: e.label };
+        if (nextColor) copy.color = nextColor;
+        return copy;
+      });
+      await saveZones(zones);
+      break;
+    }
     case "hour12":
       await conf.update("hour12", !cfg.hour12, configTarget(conf, "hour12")); break;
     case "seconds":
@@ -155,10 +213,6 @@ async function configure(): Promise<void> {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-  item.command = "worldClock.configure";
-  item.name = "World Clock";
-  context.subscriptions.push(item);
   context.subscriptions.push(
     vscode.commands.registerCommand("worldClock.configure", configure),
     vscode.commands.registerCommand("worldClock.refresh", () => {
@@ -183,6 +237,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (timer) clearTimeout(timer);
       timer = undefined;
       cachedConfig = undefined;
+      while (items.length) items.pop()?.dispose();
     },
   });
 }
@@ -191,5 +246,5 @@ export function deactivate(): void {
   if (timer) clearTimeout(timer);
   timer = undefined;
   cachedConfig = undefined;
-  item?.dispose();
+  while (items.length) items.pop()?.dispose();
 }

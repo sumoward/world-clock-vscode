@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  DEFAULT_ZONES, allZones, escapeMarkdown, escapeStatusBarText, formatTime, ftColours, isValidZone,
-  moveZone, offsetLabel, sanitizeConfig, statusLine, tooltipLines, tooltipMarkdown,
+  DEFAULT_ZONES, adaptColorForTheme, allNationalColourPairs, allZones, contrastRatio,
+  defaultZoneColorPair, escapeMarkdown, escapeStatusBarText, formatTime, ftColours, isValidZone,
+  moveZone, normalizeHexColor, offsetLabel, resolveZoneColor, sanitizeConfig, statusLine,
+  tooltipLines, tooltipMarkdown,
 } from "../src/clock";
 
 test("defaults are Bangalore, Dublin, New York, Toronto", () => {
@@ -93,4 +95,31 @@ test("tooltip shows angle brackets, tildes and ampersands in labels literally", 
 test("manifest keeps the clock enabled in untrusted workspaces", () => {
   const manifest = JSON.parse(readFileSync(join(__dirname, "../../package.json"), "utf8"));
   assert.equal(manifest.capabilities.untrustedWorkspaces.supported, true);
+});
+test("default regions get distinct national colours with >= 4.5:1 contrast in light and dark", () => {
+  const lightSet = new Set(DEFAULT_ZONES.map(z => resolveZoneColor(z, false)));
+  const darkSet = new Set(DEFAULT_ZONES.map(z => resolveZoneColor(z, true)));
+  assert.equal(lightSet.size, 4);
+  assert.equal(darkSet.size, 4);
+  for (const pair of allNationalColourPairs()) {
+    assert.ok(contrastRatio(pair.light, "#FFF1E5") >= 4.5, `light ${pair.light} on FT paper`);
+    assert.ok(contrastRatio(pair.light, "#FFFFFF") >= 4.5, `light ${pair.light} on white`);
+    assert.ok(contrastRatio(pair.dark, "#1A1817") >= 4.5, `dark ${pair.dark} on FT dark`);
+    assert.ok(contrastRatio(pair.dark, "#1E1F22") >= 4.5, `dark ${pair.dark} on IDE dark`);
+  }
+  assert.deepEqual(defaultZoneColorPair("Australia/Perth"), defaultZoneColorPair("Australia/Sydney"));
+});
+test("custom hex colour overrides are sanitized and adapted for light/dark readability", () => {
+  assert.equal(normalizeHexColor("#0c7"), "#00CC77");
+  assert.equal(normalizeHexColor("not-a-color"), undefined);
+  const cfg = sanitizeConfig({
+    zones: [
+      { zone: "Europe/Dublin", label: "Dublin", color: "#ff00aa" },
+      { zone: "UTC", label: "UTC", color: "invalid" },
+    ],
+  });
+  assert.equal(cfg.zones[0].color, "#FF00AA");
+  assert.equal(cfg.zones[1].color, undefined);
+  assert.ok(contrastRatio(adaptColorForTheme("#000000", true), "#1E1F22") >= 4.5);
+  assert.ok(contrastRatio(adaptColorForTheme("#FFFF00", false), "#FFF1E5") >= 4.5);
 });
