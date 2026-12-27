@@ -16,6 +16,6 @@ You can also edit these in the Settings UI or `settings.json`:
 | `worldClock.showSeconds` | Defaults to `false` (updates every minute); set it to `true` to show seconds and update every second. |
 | `worldClock.theme` | With region colours off, `auto` (default) leaves the foreground to VS Code; `light` uses ink (`#33302e`); `dark` uses salmon (`#fff1e5`). No mode overrides the background. |
 
-Each override is a six-digit hex colour (`#RRGGBB`). Clocks for the same zone can have different labels and overrides. The foreground shade adapts to the active light or dark theme; high contrast themes use VS Code's own colours. If a custom theme's status bar uses a contrasting background, turn off region colours and leave the theme on `auto`.
+Each override is a six-digit hex colour (`#RRGGBB`). Clocks for the same zone can have different labels and overrides. The foreground shade adapts to built-in status-bar backgrounds and opaque backgrounds set through `workbench.colorCustomizations`. High contrast themes and bars whose background cannot be determined use VS Code's own colours.
 
 For each setting changed through **World Clock: Configure**, the extension updates the workspace value if that setting already has a workspace override; otherwise it updates the user value. Run **World Clock: Refresh** from the Command Palette to reread settings and redraw the clocks immediately.

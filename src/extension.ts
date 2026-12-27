@@ -3,6 +3,7 @@ import {
   ClockConfig, DEFAULT_ZONES, ZoneEntry, allZones, escapeStatusBarText, ftColours, isValidZone,
   moveZone, regionColour, sanitizeConfig, statusClock, statusLine, tooltipMarkdown,
 } from "./clock";
+import { statusBarBackground } from "./status-bar-background";
 
 const items: vscode.StatusBarItem[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -48,6 +49,19 @@ function scheduleNextTick(): void {
   }, delay);
 }
 
+function activeStatusBarBackground(hostIsDark: boolean): string | undefined {
+  const workbench = vscode.workspace.getConfiguration("workbench");
+  const autoDetect = vscode.workspace.getConfiguration("window").get<boolean>("autoDetectColorScheme");
+  const theme = workbench.get<string>(autoDetect
+    ? (hostIsDark ? "preferredDarkColorTheme" : "preferredLightColorTheme")
+    : "colorTheme", "");
+  const customizations = workbench.get<Record<string, unknown>>("colorCustomizations", {});
+  const debugSession = vscode.debug.activeDebugSession;
+  const debugging = !!debugSession && !debugSession.configuration.noDebug;
+  const hasWorkspace = !!(vscode.workspace.workspaceFolders?.length || vscode.workspace.workspaceFile);
+  return statusBarBackground(theme, customizations, debugging, hasWorkspace);
+}
+
 function render(): void {
   const cfg = getConfig();
   const now = new Date();
@@ -56,6 +70,7 @@ function render(): void {
   const highContrast = kind === vscode.ColorThemeKind.HighContrast
     || kind === vscode.ColorThemeKind.HighContrastLight;
   const perRegion = cfg.regionColors && !highContrast;
+  const background = perRegion ? activeStatusBarBackground(hostIsDark) : undefined;
   const count = perRegion ? cfg.zones.length : 1;
   for (const item of items.splice(count)) item.dispose();
   while (items.length < count) {
@@ -72,7 +87,7 @@ function render(): void {
     item.text = `${index === 0 ? "$(clock) " : ""}${escapeStatusBarText(status)}`;
     item.accessibilityInformation = { label: `World Clock: ${status}`, role: "button" };
     item.tooltip = tooltip;
-    item.color = perRegion ? regionColour(zone, hostIsDark)
+    item.color = perRegion ? regionColour(zone, hostIsDark, background)
       : highContrast || cfg.theme === "auto" ? undefined : ftColours(cfg.theme, hostIsDark).foreground;
     item.show();
   }
@@ -183,9 +198,17 @@ export function activate(context: vscode.ExtensionContext): void {
         readConfig();
         render();
         scheduleNextTick();
+      } else if (e.affectsConfiguration("workbench.colorTheme")
+        || e.affectsConfiguration("workbench.colorCustomizations")
+        || e.affectsConfiguration("workbench.preferredDarkColorTheme")
+        || e.affectsConfiguration("workbench.preferredLightColorTheme")
+        || e.affectsConfiguration("window.autoDetectColorScheme")) {
+        render();
       }
     }),
     vscode.window.onDidChangeActiveColorTheme(render),
+    vscode.workspace.onDidChangeWorkspaceFolders(render),
+    vscode.debug.onDidChangeActiveDebugSession(render),
   );
   readConfig();
   render();

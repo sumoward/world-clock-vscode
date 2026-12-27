@@ -121,23 +121,23 @@ function luminance(rgb: number[]): number {
   });
   return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
 }
-export function regionColour(zone: ZoneEntry, hostIsDark: boolean): string {
+export function regionColour(zone: ZoneEntry, hostIsDark: boolean, surface: string | undefined): string | undefined {
+  if (!surface) return undefined;
+  const channels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
   const accent = zone.color ?? flagAccent(zone.zone) ?? (hostIsDark ? "#fff1e5" : "#990f3d");
-  const rgb = [1, 3, 5].map(i => parseInt(accent.slice(i, i + 2), 16));
-  // VS Code exposes the theme kind, but not the resolved status-bar background.
-  const surface = hostIsDark ? 38 : 224;
-  const background = luminance([surface, surface, surface]);
-  const endpoint = hostIsDark ? 255 : 0;
+  const rgb = channels(accent);
+  const background = luminance(channels(surface));
+  const endpoints = hostIsDark ? [255, 0] : [0, 255];
   for (let step = 0; step <= 100; step++) {
-    const adjusted = rgb.map(channel => Math.round(channel + (endpoint - channel) * step / 100));
-    const foreground = luminance(adjusted);
-    const contrast = (Math.max(foreground, background) + 0.05)
-      / (Math.min(foreground, background) + 0.05);
-    if (contrast >= 4.5 && (hostIsDark ? foreground > background : foreground < background)) {
-      return "#" + adjusted.map(channel => channel.toString(16).padStart(2, "0")).join("");
+    for (const endpoint of endpoints) {
+      const adjusted = rgb.map(channel => Math.round(channel + (endpoint - channel) * step / 100));
+      const foreground = luminance(adjusted);
+      const contrast = (Math.max(foreground, background) + 0.05)
+        / (Math.min(foreground, background) + 0.05);
+      if (contrast >= 4.5) return "#" + adjusted.map(channel => channel.toString(16).padStart(2, "0")).join("");
     }
   }
-  return hostIsDark ? "#ffffff" : "#000000";
+  return undefined;
 }
 export function moveZone(zones: ZoneEntry[], index: number, delta: -1 | 1): ZoneEntry[] {
   const next = [...zones]; const j = index + delta;

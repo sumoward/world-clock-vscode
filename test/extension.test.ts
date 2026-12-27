@@ -34,7 +34,10 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
     dispose: t.mock.fn(),
   });
   const items: ReturnType<typeof makeItem>[] = [];
+  const workbench: Record<string, unknown> = { colorTheme: "Dark Modern" };
   let themeChanged: () => void = () => {};
+  let foldersChanged: () => void = () => {};
+  let debugChanged: () => void = () => {};
   let configurationChanged: (e: { affectsConfiguration(section: string): boolean }) => void = () => {};
   const pending = new Set<ReturnType<typeof setTimeout>>();
   t.mock.method(globalThis, "setTimeout", () => {
@@ -80,8 +83,13 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
       },
     },
     workspace: {
-      getConfiguration: () => ({
-        get: (key: string) => workspace[key] ?? global[key],
+      workspaceFolders: [{}] as object[] | undefined,
+      onDidChangeWorkspaceFolders: (handler: typeof foldersChanged) => {
+        foldersChanged = handler; return { dispose() {} };
+      },
+      getConfiguration: (section: string) => ({
+        get: (key: string, fallback?: unknown) => (section === "worldClock"
+          ? workspace[key] ?? global[key] : section === "workbench" ? workbench[key] : undefined) ?? fallback,
         inspect: (key: string) => ({ workspaceValue: workspace[key] }),
         async update(key: string, value: unknown, target: number) {
           updates.push([key, value, target]);
@@ -90,6 +98,12 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
       }),
       onDidChangeConfiguration: (handler: typeof configurationChanged) => {
         configurationChanged = handler; return { dispose() {} };
+      },
+    },
+    debug: {
+      activeDebugSession: undefined as { configuration: { noDebug?: boolean } } | undefined,
+      onDidChangeActiveDebugSession: (handler: typeof debugChanged) => {
+        debugChanged = handler; return { dispose() {} };
       },
     },
     commands: {
@@ -121,8 +135,23 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
   }
   return {
     extension, subscriptions, commands, item: items[0], items, pending, updates, inputs, validation, configure,
-    setTheme(kind: number) { vscode.window.activeColorTheme.kind = kind; themeChanged(); },
-    settingsChanged() { configurationChanged({ affectsConfiguration: () => true }); },
+    workbench,
+    setTheme(kind: number, theme = kind === 1 ? "Light Modern" : "Dark Modern") {
+      workbench.colorTheme = theme;
+      vscode.window.activeColorTheme.kind = kind;
+      themeChanged();
+    },
+    settingsChanged(section = "worldClock") {
+      configurationChanged({ affectsConfiguration: candidate => candidate === section });
+    },
+    setDebug(configuration?: { noDebug?: boolean }) {
+      vscode.debug.activeDebugSession = configuration && { configuration };
+      debugChanged();
+    },
+    setWorkspace(hasWorkspace: boolean) {
+      vscode.workspace.workspaceFolders = hasWorkspace ? [{}] : undefined;
+      foldersChanged();
+    },
   };
 }
 
@@ -204,6 +233,38 @@ test("renders each clock in configured order and adapts colours on theme or sett
   assert.match(item.text, /Dublin .* · .*Custom /);
   extension.deactivate();
   assert.equal(item.dispose.mock.callCount(), 1);
+});
+
+test("region colours follow built-in, debugging, no-folder, and customized bar backgrounds", t => {
+  const zone = { zone: "Europe/Dublin", label: "Dublin", color: "#a667ac" };
+  const { item, setTheme, setDebug, setWorkspace, settingsChanged, workbench } = setup(t, { zones: [zone] });
+  const dark = item.color;
+  setDebug({});
+  const darkDebug = item.color;
+  assert.ok(darkDebug);
+  assert.notEqual(darkDebug, dark);
+  setDebug({ noDebug: true });
+  assert.equal(item.color, dark);
+  setDebug();
+  setTheme(1, "Light+");
+  const lightPlus = item.color;
+  assert.ok(lightPlus);
+  setWorkspace(false);
+  assert.notEqual(item.color, lightPlus);
+  workbench.colorCustomizations = {
+    "statusBar.noFolderBackground": "#fff",
+    "[Light*][Dark Modern]": { "statusBar.noFolderBackground": "#000F" },
+    "statusBar.debuggingBackground": "#fafafa",
+  };
+  settingsChanged("workbench.colorCustomizations");
+  assert.equal(item.color, zone.color);
+  setDebug({});
+  assert.notEqual(item.color, zone.color);
+  setDebug();
+  setTheme(1, "Third-party light");
+  assert.notEqual(item.color, zone.color);
+  setWorkspace(true);
+  assert.equal(item.color, undefined);
 });
 
 test("adding a validated custom zone preserves spacing in existing workspace labels", async t => {

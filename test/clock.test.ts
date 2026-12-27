@@ -81,10 +81,11 @@ test("zone colour overrides are per entry, with invalid values falling back", ()
   ] });
   const [normal, custom, invalid, utc] = cfg.zones;
   assert.equal(custom.color, "#7138B7");
-  assert.equal(regionColour(custom, false), "#7138b7");
-  assert.equal(regionColour(invalid, false), regionColour(normal, false));
-  assert.equal(regionColour(utc, false), "#990f3d");
-  assert.equal(regionColour(utc, true), "#fff1e5");
+  assert.equal(regionColour(custom, false, "#e0e0e0"), "#7138b7");
+  assert.equal(regionColour(invalid, false, "#e0e0e0"), regionColour(normal, false, "#e0e0e0"));
+  assert.equal(regionColour(utc, false, "#e0e0e0"), "#990f3d");
+  assert.equal(regionColour(utc, true, "#262626"), "#fff1e5");
+  assert.equal(regionColour(custom, true, undefined), undefined);
 });
 test("national, FT and extreme custom accents contrast on light and dark surfaces", () => {
   const luminance = (hex: string) => [0.2126, 0.7152, 0.0722].reduce((total, weight, i) => {
@@ -93,10 +94,14 @@ test("national, FT and extreme custom accents contrast on light and dark surface
   }, 0);
   for (const zone of [...DEFAULT_ZONES, ...[undefined, "#ffffff", "#000000", "#777777"].map(color =>
     ({ zone: "UTC", label: "UTC", color }))]) {
-    const light = regionColour(zone, false);
-    const dark = regionColour(zone, true);
-    assert.ok((luminance("#e0e0e0") + 0.05) / (luminance(light) + 0.05) >= 4.5, light);
-    assert.ok((luminance(dark) + 0.05) / (luminance("#262626") + 0.05) >= 4.5, dark);
+    for (const [background, hostIsDark] of [
+      ["#e0e0e0", false], ["#262626", true], ["#007acc", false], ["#0078d4", true],
+    ] as const) {
+      const color = regionColour(zone, hostIsDark, background);
+      assert.ok(color);
+      const values = [luminance(background) + 0.05, luminance(color) + 0.05];
+      assert.ok(Math.max(...values) / Math.min(...values) >= 4.5, `${color} on ${background}`);
+    }
   }
 });
 test("tooltipMarkdown escapes special chars and renders table", () => {
