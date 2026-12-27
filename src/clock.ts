@@ -1,8 +1,11 @@
 // Pure world-clock logic (no VS Code imports; mirrored in Chrome/Kotlin/Python).
-export interface ZoneEntry { zone: string; label: string; }
+import { flagAccent } from "./flag-accents";
+
+export interface ZoneEntry { zone: string; label: string; color?: string; }
 export interface ClockConfig {
   hour12: boolean;
   showSeconds: boolean;
+  regionColors: boolean;
   theme: "auto" | "light" | "dark";
   zones: ZoneEntry[];
 }
@@ -13,7 +16,7 @@ export const DEFAULT_ZONES: ZoneEntry[] = [
   { zone: "America/Toronto", label: "Toronto" },
 ];
 export const DEFAULT_CONFIG: ClockConfig = {
-  hour12: false, showSeconds: false, theme: "auto", zones: DEFAULT_ZONES,
+  hour12: false, showSeconds: false, regionColors: true, theme: "auto", zones: DEFAULT_ZONES,
 };
 export function isValidZone(zone: unknown): zone is string {
   if (typeof zone !== "string" || !zone) return false;
@@ -55,10 +58,13 @@ export function sanitizeConfig(raw: Partial<ClockConfig> | undefined | null): Cl
     .map(z => {
       const rawLabel = typeof z.label === "string" ? z.label : "";
       const label = (rawLabel.trim() ? rawLabel : z.zone).slice(0, 24);
-      return { zone: z.zone, label };
+      const color = typeof z.color === "string" && /^#[0-9a-f]{6}$/i.test(z.color)
+        ? z.color : undefined;
+      return color ? { zone: z.zone, label, color } : { zone: z.zone, label };
     });
   if (!cfg.zones.length) cfg.zones = DEFAULT_ZONES.map(z => ({ ...z }));
   cfg.hour12 = !!cfg.hour12; cfg.showSeconds = !!cfg.showSeconds;
+  cfg.regionColors = cfg.regionColors !== false;
   if (!["auto", "light", "dark"].includes(cfg.theme)) cfg.theme = "auto";
   return cfg;
 }
@@ -66,7 +72,10 @@ function displayLabel(z: ZoneEntry): string {
   return (z.label.replace(/\s+/g, " ").trim() || z.zone).slice(0, 24);
 }
 export function statusLine(date: Date, cfg: ClockConfig): string {
-  return cfg.zones.map(z => `${displayLabel(z)} ${formatTime(date, z.zone, cfg)}`).join("  ·  ");
+  return cfg.zones.map(z => statusClock(date, z, cfg)).join("  ·  ");
+}
+export function statusClock(date: Date, zone: ZoneEntry, cfg: ClockConfig): string {
+  return `${displayLabel(zone)} ${formatTime(date, zone.zone, cfg)}`;
 }
 export function tooltipLines(date: Date, cfg: ClockConfig): string[] {
   return cfg.zones.map(z =>
@@ -104,6 +113,31 @@ export function ftColours(theme: ClockConfig["theme"], hostIsDark: boolean):
   return dark
     ? { foreground: "#fff1e5", background: "#990f3d" }   // salmon on claret
     : { foreground: "#33302e", background: "#fff1e5" };  // ink on salmon paper
+}
+function luminance(rgb: number[]): number {
+  const linear = rgb.map(value => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+}
+export function regionColour(zone: ZoneEntry, hostIsDark: boolean): string {
+  const accent = zone.color ?? flagAccent(zone.zone) ?? (hostIsDark ? "#fff1e5" : "#990f3d");
+  const rgb = [1, 3, 5].map(i => parseInt(accent.slice(i, i + 2), 16));
+  // VS Code exposes the theme kind, but not the resolved status-bar background.
+  const surface = hostIsDark ? 38 : 224;
+  const background = luminance([surface, surface, surface]);
+  const endpoint = hostIsDark ? 255 : 0;
+  for (let step = 0; step <= 100; step++) {
+    const adjusted = rgb.map(channel => Math.round(channel + (endpoint - channel) * step / 100));
+    const foreground = luminance(adjusted);
+    const contrast = (Math.max(foreground, background) + 0.05)
+      / (Math.min(foreground, background) + 0.05);
+    if (contrast >= 4.5 && (hostIsDark ? foreground > background : foreground < background)) {
+      return "#" + adjusted.map(channel => channel.toString(16).padStart(2, "0")).join("");
+    }
+  }
+  return hostIsDark ? "#ffffff" : "#000000";
 }
 export function moveZone(zones: ZoneEntry[], index: number, delta: -1 | 1): ZoneEntry[] {
   const next = [...zones]; const j = index + delta;

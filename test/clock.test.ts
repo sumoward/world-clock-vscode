@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   DEFAULT_ZONES, allZones, escapeMarkdown, escapeStatusBarText, formatTime, ftColours, isValidZone,
-  moveZone, offsetLabel, sanitizeConfig, statusLine, tooltipLines, tooltipMarkdown,
+  moveZone, offsetLabel, regionColour, sanitizeConfig, statusLine, tooltipLines, tooltipMarkdown,
 } from "../src/clock";
+import { flagAccent } from "../src/flag-accents";
 
 test("defaults are Bangalore, Dublin, New York, Toronto", () => {
   assert.deepEqual(DEFAULT_ZONES.map(z => z.zone),
@@ -63,6 +64,40 @@ test("FT colours follow theme and host", () => {
   assert.equal(ftColours("light", true).background, "#fff1e5");
   assert.equal(ftColours("auto", true).foreground, "#fff1e5");
   assert.equal(ftColours("auto", false).foreground, "#33302e");
+});
+test("default clock zones, aliases, and zones sharing offsets get national accents", () => {
+  assert.deepEqual(DEFAULT_ZONES.map(z => flagAccent(z.zone)),
+    ["#f5a623", "#00843d", "#0057b8", "#dc2626"]);
+  assert.equal(flagAccent("asia/calcutta"), flagAccent("Asia/Kolkata"));
+  assert.equal(flagAccent("US/Eastern"), flagAccent("America/New_York"));
+  assert.notEqual(flagAccent("Europe/Amsterdam"), flagAccent("Europe/Berlin"));
+});
+test("zone colour overrides are per entry, with invalid values falling back", () => {
+  const cfg = sanitizeConfig({ zones: [
+    { zone: "Europe/Dublin", label: "Default" },
+    { zone: "Europe/Dublin", label: "Custom", color: "#7138B7" },
+    { zone: "Europe/Dublin", label: "Invalid", color: "#f0f" },
+    { zone: "UTC", label: "UTC" },
+  ] });
+  const [normal, custom, invalid, utc] = cfg.zones;
+  assert.equal(custom.color, "#7138B7");
+  assert.equal(regionColour(custom, false), "#7138b7");
+  assert.equal(regionColour(invalid, false), regionColour(normal, false));
+  assert.equal(regionColour(utc, false), "#990f3d");
+  assert.equal(regionColour(utc, true), "#fff1e5");
+});
+test("national, FT and extreme custom accents contrast on light and dark surfaces", () => {
+  const luminance = (hex: string) => [0.2126, 0.7152, 0.0722].reduce((total, weight, i) => {
+    const value = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return total + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  for (const zone of [...DEFAULT_ZONES, ...[undefined, "#ffffff", "#000000", "#777777"].map(color =>
+    ({ zone: "UTC", label: "UTC", color }))]) {
+    const light = regionColour(zone, false);
+    const dark = regionColour(zone, true);
+    assert.ok((luminance("#e0e0e0") + 0.05) / (luminance(light) + 0.05) >= 4.5, light);
+    assert.ok((luminance(dark) + 0.05) / (luminance("#262626") + 0.05) >= 4.5, dark);
+  }
 });
 test("tooltipMarkdown escapes special chars and renders table", () => {
   assert.equal(escapeMarkdown("A|B*C_D"), "A\\|B\\*C\\_D");

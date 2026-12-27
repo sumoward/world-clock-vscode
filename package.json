@@ -31,6 +31,11 @@
           "description": "Use 12-hour time instead of 24-hour.",
           "type": "boolean"
         },
+        "worldClock.regionColors": {
+          "default": true,
+          "description": "Use national or custom colours for individual status bar clocks. Turn off to use one shared colour.",
+          "type": "boolean"
+        },
         "worldClock.showSeconds": {
           "default": false,
           "description": "Show seconds.",
@@ -38,7 +43,7 @@
         },
         "worldClock.theme": {
           "default": "auto",
-          "description": "Financial Times colour theme. Auto follows the VS Code colour theme.",
+          "description": "Financial Times colour theme when region colours are off. Auto follows VS Code.",
           "enum": [
             "auto",
             "light",
@@ -68,6 +73,11 @@
           "description": "Clocks shown, in order. Add, remove or reorder; click the status bar item to configure interactively.",
           "items": {
             "properties": {
+              "color": {
+                "description": "Optional national colour override as #RRGGBB. The shade adapts to light and dark themes.",
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
               "label": {
                 "description": "Label shown in the status bar",
                 "type": "string"
@@ -89,7 +99,7 @@
       "title": "World Clock"
     }
   },
-  "description": "Configurable world clock in the VS Code status bar. Defaults Bangalore, Dublin, New York and Toronto; add/remove/reorder any IANA zone, custom labels, 12/24-hour, seconds, Financial Times colours.",
+  "description": "Configurable world clock in the VS Code status bar with customisable national colours. Defaults Bangalore, Dublin, New York and Toronto; add/remove/reorder any IANA zone.",
   "devDependencies": {
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
@@ -125,5 +135,5 @@
     "test": "npm run compile && node --test \"out/test/*.test.js\"",
     "watch": "tsc -watch -p ./"
   },
-  "version": "1.1.0"
+  "version": "1.2.0"
 }

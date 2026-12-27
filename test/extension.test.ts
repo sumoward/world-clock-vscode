@@ -23,13 +23,19 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
     theme: "auto",
   };
   const updates: [string, unknown, number][] = [];
-  const item = {
+  const makeItem = (priority?: number) => ({
+    priority,
     text: "",
+    color: undefined as string | undefined,
+    tooltip: undefined,
     command: undefined,
     accessibilityInformation: undefined as { label: string; role?: string } | undefined,
     show: t.mock.fn(),
     dispose: t.mock.fn(),
-  };
+  });
+  const items: ReturnType<typeof makeItem>[] = [];
+  let themeChanged: () => void = () => {};
+  let configurationChanged: (e: { affectsConfiguration(section: string): boolean }) => void = () => {};
   const pending = new Set<ReturnType<typeof setTimeout>>();
   t.mock.method(globalThis, "setTimeout", () => {
     const id: ReturnType<typeof setTimeout> = Object.create(null);
@@ -41,15 +47,21 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
   });
   const vscode = {
     ConfigurationTarget,
-    ColorThemeKind: { Dark: 2, HighContrast: 3 },
+    ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
     StatusBarAlignment: { Right: 2 },
     MarkdownString: class {
       constructor(readonly value: string) {}
     },
     window: {
       activeColorTheme: { kind: 2 },
-      createStatusBarItem: () => item,
-      onDidChangeActiveColorTheme: () => ({ dispose() {} }),
+      createStatusBarItem: (_alignment: number, priority: number) => {
+        const item = makeItem(priority);
+        items.push(item);
+        return item;
+      },
+      onDidChangeActiveColorTheme: (handler: typeof themeChanged) => {
+        themeChanged = handler; return { dispose() {} };
+      },
       async showQuickPick(items: Pick[]) {
         assert.ok(picks.length, "unexpected quick pick");
         const label = picks.shift();
@@ -76,7 +88,9 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
           (target === ConfigurationTarget.Workspace ? workspace : global)[key] = value;
         },
       }),
-      onDidChangeConfiguration: () => ({ dispose() {} }),
+      onDidChangeConfiguration: (handler: typeof configurationChanged) => {
+        configurationChanged = handler; return { dispose() {} };
+      },
     },
     commands: {
       registerCommand(id: string, handler: () => unknown) {
@@ -105,7 +119,11 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
     assert.equal(picks.length, 0);
     assert.equal(inputs.length, 0);
   }
-  return { extension, subscriptions, commands, item, pending, updates, inputs, validation, configure };
+  return {
+    extension, subscriptions, commands, item: items[0], items, pending, updates, inputs, validation, configure,
+    setTheme(kind: number) { vscode.window.activeColorTheme.kind = kind; themeChanged(); },
+    settingsChanged() { configurationChanged({ affectsConfiguration: () => true }); },
+  };
 }
 
 test("activation renders an accessible status bar and refresh does not add a second timer", t => {
@@ -151,7 +169,41 @@ test("configure uses each setting's workspace override if present, otherwise glo
     ["hour12", false, ConfigurationTarget.Workspace],
     ["showSeconds", false, ConfigurationTarget.Global],
     ["theme", "auto", ConfigurationTarget.Workspace],
+    ["regionColors", true, ConfigurationTarget.Global],
   ]);
+});
+
+test("renders each clock in configured order and adapts colours on theme or settings changes", t => {
+  const workspace = { regionColors: true, zones: [
+    { zone: "Europe/Dublin", label: "Dublin" },
+    { zone: "UTC", label: "Custom", color: "#7138b7" },
+  ] };
+  const { item, items, setTheme, settingsChanged, extension } = setup(t, workspace);
+  const custom = items[1];
+  assert.equal(items.length, 2);
+  assert.ok(item.priority! > custom.priority!);
+  assert.match(item.text, /^\$\(clock\) Dublin /);
+  assert.match(custom.text, /^Custom /);
+  assert.equal(custom.command, "worldClock.configure");
+  assert.equal(item.tooltip, custom.tooltip);
+  assert.notEqual(item.color, custom.color);
+  assert.notEqual(custom.color, "#7138b7");
+  setTheme(1);
+  assert.equal(custom.color, "#7138b7");
+  assert.equal(items.length, 2);
+  setTheme(4);
+  assert.equal(item.color, undefined);
+  assert.match(item.text, /Dublin .* · .*Custom /);
+  assert.equal(custom.dispose.mock.callCount(), 1);
+  setTheme(1);
+  assert.equal(items.length, 3);
+  workspace.regionColors = false;
+  settingsChanged();
+  assert.equal(items[2].dispose.mock.callCount(), 1);
+  assert.equal(item.color, undefined);
+  assert.match(item.text, /Dublin .* · .*Custom /);
+  extension.deactivate();
+  assert.equal(item.dispose.mock.callCount(), 1);
 });
 
 test("adding a validated custom zone preserves spacing in existing workspace labels", async t => {

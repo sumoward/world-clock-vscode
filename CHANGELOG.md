@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 — 2026-12-27
+
+- Give each status-bar clock a national flag accent, with a Financial Times fallback for zones without a national colour. Add optional per-clock hex overrides and a setting to turn region colours off. Colours adapt to light and dark themes; high contrast themes retain VS Code's own foreground.
+
 ## 1.1.0 — 2026-12-26
 
 - Aligned clock updates with minute or second boundaries, added a tabular hover tooltip and an accessible status-bar label, and let VS Code supply the status-bar colours in auto mode. (#1)
