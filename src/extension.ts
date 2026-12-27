@@ -49,12 +49,35 @@ function scheduleNextTick(): void {
   }, delay);
 }
 
+function autoDetectedTheme(workbench: vscode.WorkspaceConfiguration, hostIsDark: boolean): string | undefined {
+  const preferences = [...new Set([
+    workbench.get<string>("preferredDarkColorTheme", ""),
+    workbench.get<string>("preferredLightColorTheme", ""),
+  ])];
+  const kinds = new Map<string, Set<string>>();
+  for (const extension of vscode.extensions.all) {
+    const themes = extension.packageJSON.contributes?.themes;
+    if (!Array.isArray(themes)) continue;
+    for (const theme of themes) {
+      const id = theme.id ?? theme.label;
+      if (!preferences.includes(id) || typeof theme.uiTheme !== "string") continue;
+      const declaredKinds = kinds.get(id) ?? new Set();
+      declaredKinds.add(theme.uiTheme);
+      kinds.set(id, declaredKinds);
+    }
+  }
+  // The API exposes the active theme kind, not the system mode or the active theme ID.
+  const kind = hostIsDark ? "vs-dark" : "vs";
+  const possible = preferences.filter(id => !kinds.has(id) || kinds.get(id)?.has(kind));
+  if (possible.length === 1 && kinds.get(possible[0])?.size === 1) return possible[0];
+  return undefined;
+}
+
 function activeStatusBarBackground(hostIsDark: boolean): string | undefined {
   const workbench = vscode.workspace.getConfiguration("workbench");
   const autoDetect = vscode.workspace.getConfiguration("window").get<boolean>("autoDetectColorScheme");
-  const theme = workbench.get<string>(autoDetect
-    ? (hostIsDark ? "preferredDarkColorTheme" : "preferredLightColorTheme")
-    : "colorTheme", "");
+  const theme = autoDetect ? autoDetectedTheme(workbench, hostIsDark) : workbench.get<string>("colorTheme");
+  if (!theme) return undefined;
   const customizations = workbench.get<Record<string, unknown>>("colorCustomizations", {});
   const debugSession = vscode.debug.activeDebugSession;
   const debugging = !!debugSession && !debugSession.configuration.noDebug;

@@ -35,6 +35,7 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
   });
   const items: ReturnType<typeof makeItem>[] = [];
   const workbench: Record<string, unknown> = { colorTheme: "Dark Modern" };
+  const windowSettings: Record<string, unknown> = {};
   let themeChanged: () => void = () => {};
   let foldersChanged: () => void = () => {};
   let debugChanged: () => void = () => {};
@@ -52,6 +53,13 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
     ConfigurationTarget,
     ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
     StatusBarAlignment: { Right: 2 },
+    extensions: {
+      all: [{ packageJSON: { contributes: { themes: [
+        { id: "Dark Modern", label: "Dark Modern", uiTheme: "vs-dark" },
+        { id: "Light+", label: "Default Light+", uiTheme: "vs" },
+        { id: "Light Modern", label: "Light Modern", uiTheme: "vs" },
+      ] } } }],
+    },
     MarkdownString: class {
       constructor(readonly value: string) {}
     },
@@ -89,7 +97,7 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
       },
       getConfiguration: (section: string) => ({
         get: (key: string, fallback?: unknown) => (section === "worldClock"
-          ? workspace[key] ?? global[key] : section === "workbench" ? workbench[key] : undefined) ?? fallback,
+          ? workspace[key] ?? global[key] : section === "workbench" ? workbench[key] : windowSettings[key]) ?? fallback,
         inspect: (key: string) => ({ workspaceValue: workspace[key] }),
         async update(key: string, value: unknown, target: number) {
           updates.push([key, value, target]);
@@ -136,6 +144,7 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
   return {
     extension, subscriptions, commands, item: items[0], items, pending, updates, inputs, validation, configure,
     workbench,
+    windowSettings,
     setTheme(kind: number, theme = kind === 1 ? "Light Modern" : "Dark Modern") {
       workbench.colorTheme = theme;
       vscode.window.activeColorTheme.kind = kind;
@@ -265,6 +274,28 @@ test("region colours follow built-in, debugging, no-folder, and customized bar b
   assert.notEqual(item.color, zone.color);
   setWorkspace(true);
   assert.equal(item.color, undefined);
+});
+
+test("auto-detected themes use the active kind, even when system preferences are swapped", t => {
+  const zone = { zone: "Europe/Dublin", label: "Dublin", color: "#7138b7" };
+  const { item, setTheme, settingsChanged, workbench, windowSettings } = setup(t, { zones: [zone] });
+  setTheme(1, "Light+");
+  const lightPlus = item.color;
+  assert.ok(lightPlus);
+  assert.notEqual(lightPlus, zone.color);
+  workbench.preferredDarkColorTheme = "Light+";
+  workbench.preferredLightColorTheme = "Dark Modern";
+  windowSettings.autoDetectColorScheme = true;
+  settingsChanged("window.autoDetectColorScheme");
+  assert.equal(item.color, lightPlus);
+
+  workbench.preferredLightColorTheme = "Light Modern";
+  settingsChanged("workbench.preferredLightColorTheme");
+  assert.equal(item.color, undefined);
+
+  workbench.preferredLightColorTheme = "Light+";
+  settingsChanged("workbench.preferredLightColorTheme");
+  assert.equal(item.color, lightPlus);
 });
 
 test("adding a validated custom zone preserves spacing in existing workspace labels", async t => {
