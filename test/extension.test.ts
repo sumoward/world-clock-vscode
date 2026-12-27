@@ -347,3 +347,57 @@ test("configure does not write zones for cancelled or invalid custom input", asy
   assert.deepEqual(validation, ["Enter a valid IANA time zone.", "Enter a valid IANA time zone."]);
   assert.deepEqual(updates, []);
 });
+
+const longLabelZone = { zone: "UTC", label: "123456789012345678901234567890", color: "#112233" };
+const invalidZone = { zone: "Mars/Olympus", label: "Invalid zone" };
+const editableZone = { zone: "Europe/Dublin", label: "Dublin", color: "#445566", extra: true };
+const lastZone = { zone: "Asia/Kolkata", label: "India" };
+
+for (const { action, picks, input, expected } of [
+  {
+    action: "$(add) Add zone",
+    picks: ["America/New_York"],
+    input: "New York",
+    expected: [longLabelZone, invalidZone, editableZone, lastZone, { zone: "America/New_York", label: "New York" }],
+  },
+  {
+    action: "$(trash) Remove zone",
+    picks: ["Dublin — Europe/Dublin"],
+    expected: [longLabelZone, invalidZone, lastZone],
+  },
+  {
+    action: "$(arrow-up) Move zone up",
+    picks: ["Dublin — Europe/Dublin"],
+    expected: [editableZone, invalidZone, longLabelZone, lastZone],
+  },
+  {
+    action: "$(arrow-down) Move zone down",
+    picks: ["Dublin — Europe/Dublin"],
+    expected: [longLabelZone, invalidZone, lastZone, editableZone],
+  },
+  {
+    action: "$(edit) Rename label",
+    picks: ["Dublin — Europe/Dublin"],
+    input: "Ireland",
+    expected: [longLabelZone, invalidZone, { ...editableZone, label: "Ireland" }, lastZone],
+  },
+]) {
+  test(`${action.slice(action.indexOf(" ") + 1)} preserves raw zone settings`, async t => {
+    const zones = [longLabelZone, invalidZone, editableZone, lastZone];
+    const { configure, inputs, updates } = setup(t, { zones });
+    if (input !== undefined) inputs.push(input);
+    await configure(action, ...picks);
+    assert.deepEqual(updates, [["zones", expected, ConfigurationTarget.Workspace]]);
+  });
+}
+
+test("editing a fallback clock saves the defaults without discarding invalid settings", async t => {
+  const { configure, inputs, updates } = setup(t, { zones: [invalidZone] });
+  inputs.push("Ireland");
+  await configure("$(edit) Rename label", "Dublin — Europe/Dublin");
+  assert.deepEqual(updates, [[
+    "zones",
+    [invalidZone, ...DEFAULT_ZONES.map(z => z.zone === "Europe/Dublin" ? { ...z, label: "Ireland" } : z)],
+    ConfigurationTarget.Workspace,
+  ]]);
+});
