@@ -122,11 +122,11 @@ function luminance(rgb: number[]): number {
   return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
 }
 export function regionColour(zone: ZoneEntry, hostIsDark: boolean, surface: string | undefined): string | undefined {
-  if (!surface) return undefined;
+  if (zone.color) return zone.color;
   const channels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-  const accent = zone.color ?? flagAccent(zone.zone) ?? (hostIsDark ? "#fff1e5" : "#990f3d");
+  const accent = flagAccent(zone.zone) ?? (hostIsDark ? "#fff1e5" : "#990f3d");
   const rgb = channels(accent);
-  const background = luminance(channels(surface));
+  const background = luminance(channels(surface ?? (hostIsDark ? "#262626" : "#e0e0e0")));
   const endpoints = hostIsDark ? [255, 0] : [0, 255];
   for (let step = 0; step <= 100; step++) {
     for (const endpoint of endpoints) {

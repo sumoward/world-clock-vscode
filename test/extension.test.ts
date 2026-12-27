@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import Module from "node:module";
 import { test, TestContext } from "node:test";
 import type { ExtensionContext } from "vscode";
-import { DEFAULT_ZONES } from "../src/clock";
+import { DEFAULT_ZONES, regionColour } from "../src/clock";
 
 const ConfigurationTarget = { Global: 1, Workspace: 2 };
 const customZone = "$(edit) Enter custom IANA time zone...";
@@ -225,7 +225,7 @@ test("renders each clock in configured order and adapts colours on theme or sett
   assert.equal(custom.command, "worldClock.configure");
   assert.equal(item.tooltip, custom.tooltip);
   assert.notEqual(item.color, custom.color);
-  assert.notEqual(custom.color, "#7138b7");
+  assert.equal(custom.color, "#7138b7");
   setTheme(1);
   assert.equal(custom.color, "#7138b7");
   assert.equal(items.length, 2);
@@ -245,7 +245,7 @@ test("renders each clock in configured order and adapts colours on theme or sett
 });
 
 test("region colours follow built-in, debugging, no-folder, and customized bar backgrounds", t => {
-  const zone = { zone: "Europe/Dublin", label: "Dublin", color: "#a667ac" };
+  const zone = DEFAULT_ZONES[0];
   const { item, setTheme, setDebug, setWorkspace, settingsChanged, workbench } = setup(t, { zones: [zone] });
   const dark = item.color;
   setDebug({});
@@ -266,23 +266,23 @@ test("region colours follow built-in, debugging, no-folder, and customized bar b
     "statusBar.debuggingBackground": "#fafafa",
   };
   settingsChanged("workbench.colorCustomizations");
-  assert.equal(item.color, zone.color);
+  assert.equal(item.color, "#f5a623");
   setDebug({});
-  assert.notEqual(item.color, zone.color);
+  assert.notEqual(item.color, "#f5a623");
   setDebug();
   setTheme(1, "Third-party light");
-  assert.notEqual(item.color, zone.color);
+  assert.notEqual(item.color, "#f5a623");
   setWorkspace(true);
-  assert.equal(item.color, undefined);
+  assert.equal(item.color, regionColour(zone, false, undefined));
 });
 
 test("auto-detected themes use the active kind, even when system preferences are swapped", t => {
-  const zone = { zone: "Europe/Dublin", label: "Dublin", color: "#7138b7" };
+  const zone = DEFAULT_ZONES[0];
   const { item, setTheme, settingsChanged, workbench, windowSettings } = setup(t, { zones: [zone] });
   setTheme(1, "Light+");
   const lightPlus = item.color;
   assert.ok(lightPlus);
-  assert.notEqual(lightPlus, zone.color);
+  assert.notEqual(lightPlus, "#f5a623");
   workbench.preferredDarkColorTheme = "Light+";
   workbench.preferredLightColorTheme = "Dark Modern";
   windowSettings.autoDetectColorScheme = true;
@@ -291,11 +291,36 @@ test("auto-detected themes use the active kind, even when system preferences are
 
   workbench.preferredLightColorTheme = "Light Modern";
   settingsChanged("workbench.preferredLightColorTheme");
-  assert.equal(item.color, undefined);
+  assert.equal(item.color, regionColour(zone, false, undefined));
+  assert.notEqual(item.color, lightPlus);
+  workbench.colorCustomizations = {
+    "statusBar.background": "#007acc",
+    "[Light Modern]": { "statusBar.background": "#ffffff" },
+  };
+  settingsChanged("workbench.colorCustomizations");
+  assert.equal(item.color, lightPlus);
 
   workbench.preferredLightColorTheme = "Light+";
   settingsChanged("workbench.preferredLightColorTheme");
   assert.equal(item.color, lightPlus);
+});
+
+test("UI-only auto theme preferences keep default accents and exact overrides when the background is unknown", t => {
+  const zone = DEFAULT_ZONES[0];
+  const custom = { ...zone, color: "#FFFFFF" };
+  const { item, items, setTheme, settingsChanged, workbench, windowSettings } =
+    setup(t, { zones: [zone, custom] });
+  workbench.preferredDarkColorTheme = "UI-only dark theme";
+  workbench.preferredLightColorTheme = "UI-only light theme";
+  windowSettings.autoDetectColorScheme = true;
+  settingsChanged("window.autoDetectColorScheme");
+  assert.equal(item.color, regionColour(zone, true, "#262626"));
+  assert.equal(items[1].color, custom.color);
+  setTheme(1);
+  assert.equal(item.color, regionColour(zone, false, "#e0e0e0"));
+  assert.equal(items[1].color, custom.color);
+  setTheme(4);
+  assert.equal(item.color, undefined);
 });
 
 test("adding a validated custom zone preserves spacing in existing workspace labels", async t => {

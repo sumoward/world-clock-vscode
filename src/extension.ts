@@ -77,7 +77,6 @@ function activeStatusBarBackground(hostIsDark: boolean): string | undefined {
   const workbench = vscode.workspace.getConfiguration("workbench");
   const autoDetect = vscode.workspace.getConfiguration("window").get<boolean>("autoDetectColorScheme");
   const theme = autoDetect ? autoDetectedTheme(workbench, hostIsDark) : workbench.get<string>("colorTheme");
-  if (!theme) return undefined;
   const customizations = workbench.get<Record<string, unknown>>("colorCustomizations", {});
   const debugSession = vscode.debug.activeDebugSession;
   const debugging = !!debugSession && !debugSession.configuration.noDebug;

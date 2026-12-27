@@ -40,18 +40,18 @@ function opaqueHex(value: string): string | undefined {
   return undefined;
 }
 
-export function statusBarBackground(theme: string, customizations: Record<string, unknown>,
+export function statusBarBackground(theme: string | undefined, customizations: Record<string, unknown>,
   debugging: boolean, hasWorkspace: boolean): string | undefined {
   const state = debugging ? "debuggingBackground" : hasWorkspace ? "background" : "noFolderBackground";
   const key = "statusBar." + state;
   let override = customizations[key];
   for (const [scopes, colors] of Object.entries(customizations)) {
-    if (!scopes.startsWith("[") || !scopes.endsWith("]") || !colors || typeof colors !== "object"
+    if (!theme || !scopes.startsWith("[") || !scopes.endsWith("]") || !colors || typeof colors !== "object"
       || ![...scopes.matchAll(/\[([^\]]+)\]/g)].some(([, scope]) => matchesTheme(scope, theme))) continue;
     const color = (colors as Record<string, unknown>)[key];
     if (typeof color === "string" && color) override = color;
   }
   if (override === "default") return defaults[state];
   if (typeof override === "string") return opaqueHex(override);
-  return builtInThemes.get(theme)?.[state];
+  return theme ? builtInThemes.get(theme)?.[state] : undefined;
 }
