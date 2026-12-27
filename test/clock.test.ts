@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   DEFAULT_ZONES, allZones, escapeMarkdown, escapeStatusBarText, formatTime, ftColours, isValidZone,
-  moveZone, offsetLabel, sanitizeConfig, statusLine, tooltipLines, tooltipMarkdown,
+  moveZone, offsetLabel, regionColour, sanitizeConfig, statusLine, tooltipLines, tooltipMarkdown,
 } from "../src/clock";
+import { flagAccent } from "../src/flag-accents";
 
 test("defaults are Bangalore, Dublin, New York, Toronto", () => {
   assert.deepEqual(DEFAULT_ZONES.map(z => z.zone),
@@ -63,6 +64,62 @@ test("FT colours follow theme and host", () => {
   assert.equal(ftColours("light", true).background, "#fff1e5");
   assert.equal(ftColours("auto", true).foreground, "#fff1e5");
   assert.equal(ftColours("auto", false).foreground, "#33302e");
+});
+test("default clock zones, aliases, and zones sharing offsets get national accents", () => {
+  assert.deepEqual(DEFAULT_ZONES.map(z => flagAccent(z.zone)),
+    ["#f5a623", "#00843d", "#0057b8", "#dc2626"]);
+  assert.equal(flagAccent("asia/calcutta"), flagAccent("Asia/Kolkata"));
+  assert.equal(flagAccent("US/Eastern"), flagAccent("America/New_York"));
+  assert.notEqual(flagAccent("Europe/Amsterdam"), flagAccent("Europe/Berlin"));
+});
+test("all picker zones have a flag accent except generic offsets and international stations", () => {
+  const nonNational = new Set([
+    "UTC", "Antarctica/Casey", "Antarctica/Davis", "Antarctica/DumontDUrville",
+    "Antarctica/Mawson", "Antarctica/McMurdo", "Antarctica/Palmer", "Antarctica/Rothera",
+    "Antarctica/Syowa", "Antarctica/Troll", "Antarctica/Vostok",
+  ]);
+  const unassigned = allZones().filter(zone =>
+    !nonNational.has(zone) && !zone.startsWith("Etc/") && !flagAccent(zone));
+  assert.deepEqual(unassigned, []);
+});
+test("zone colour overrides are per entry, with invalid values falling back", () => {
+  const cfg = sanitizeConfig({ zones: [
+    { zone: "Europe/Dublin", label: "Default" },
+    { zone: "Europe/Dublin", label: "Custom", color: "#7138B7" },
+    { zone: "Europe/Dublin", label: "Invalid", color: "#f0f" },
+    { zone: "UTC", label: "UTC" },
+  ] });
+  const [normal, custom, invalid, utc] = cfg.zones;
+  assert.equal(custom.color, "#7138B7");
+  assert.equal(regionColour(custom, false, "#e0e0e0"), "#7138B7");
+  assert.equal(regionColour(invalid, false, "#e0e0e0"), regionColour(normal, false, "#e0e0e0"));
+  assert.equal(regionColour(utc, false, "#e0e0e0"), "#990f3d");
+  assert.equal(regionColour(utc, true, "#262626"), "#fff1e5");
+  assert.equal(regionColour(custom, true, undefined), "#7138B7");
+});
+test("national and FT accents contrast on light and dark surfaces", () => {
+  const luminance = (hex: string) => [0.2126, 0.7152, 0.0722].reduce((total, weight, i) => {
+    const value = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return total + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  for (const zone of [...DEFAULT_ZONES, { zone: "UTC", label: "UTC" }]) {
+    for (const [background, hostIsDark] of [
+      ["#e0e0e0", false], ["#262626", true], ["#007acc", false], ["#0078d4", true],
+    ] as const) {
+      const color = regionColour(zone, hostIsDark, background);
+      assert.ok(color);
+      const values = [luminance(background) + 0.05, luminance(color) + 0.05];
+      assert.ok(Math.max(...values) / Math.min(...values) >= 4.5, `${color} on ${background}`);
+    }
+    assert.equal(regionColour(zone, false, undefined), regionColour(zone, false, "#e0e0e0"));
+    assert.equal(regionColour(zone, true, undefined), regionColour(zone, true, "#262626"));
+  }
+});
+test("an explicit hex accent is unchanged even when it has poor contrast", () => {
+  const zone = { zone: "UTC", label: "UTC", color: "#FFFFFF" };
+  assert.equal(regionColour(zone, false, "#ffffff"), zone.color);
+  assert.equal(regionColour(zone, true, "#ffffff"), zone.color);
+  assert.equal(regionColour(zone, false, undefined), zone.color);
 });
 test("tooltipMarkdown escapes special chars and renders table", () => {
   assert.equal(escapeMarkdown("A|B*C_D"), "A\\|B\\*C\\_D");

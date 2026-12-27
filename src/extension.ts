@@ -1,10 +1,11 @@
 import * as vscode from "vscode";
 import {
   ClockConfig, DEFAULT_ZONES, ZoneEntry, allZones, escapeStatusBarText, ftColours, isValidZone,
-  moveZone, sanitizeConfig, statusLine, tooltipMarkdown,
+  moveZone, regionColour, sanitizeConfig, statusClock, statusLine, tooltipMarkdown,
 } from "./clock";
+import { statusBarBackground } from "./status-bar-background";
 
-let item: vscode.StatusBarItem | undefined;
+const items: vscode.StatusBarItem[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let cachedConfig: ClockConfig | undefined;
 
@@ -14,6 +15,7 @@ function readConfig(): ClockConfig {
     zones: c.get<ZoneEntry[]>("zones"),
     hour12: c.get<boolean>("hour12"),
     showSeconds: c.get<boolean>("showSeconds"),
+    regionColors: c.get<boolean>("regionColors"),
     theme: c.get<ClockConfig["theme"]>("theme"),
   });
   return cachedConfig;
@@ -47,20 +49,70 @@ function scheduleNextTick(): void {
   }, delay);
 }
 
+function autoDetectedTheme(workbench: vscode.WorkspaceConfiguration, hostIsDark: boolean): string | undefined {
+  const preferences = [...new Set([
+    workbench.get<string>("preferredDarkColorTheme", ""),
+    workbench.get<string>("preferredLightColorTheme", ""),
+  ])];
+  const kinds = new Map<string, Set<string>>();
+  for (const extension of vscode.extensions.all) {
+    const themes = extension.packageJSON.contributes?.themes;
+    if (!Array.isArray(themes)) continue;
+    for (const theme of themes) {
+      const id = theme.id ?? theme.label;
+      if (!preferences.includes(id) || typeof theme.uiTheme !== "string") continue;
+      const declaredKinds = kinds.get(id) ?? new Set();
+      declaredKinds.add(theme.uiTheme);
+      kinds.set(id, declaredKinds);
+    }
+  }
+  // The API exposes the active theme kind, not the system mode or the active theme ID.
+  const kind = hostIsDark ? "vs-dark" : "vs";
+  const possible = preferences.filter(id => !kinds.has(id) || kinds.get(id)?.has(kind));
+  if (possible.length === 1 && kinds.get(possible[0])?.size === 1) return possible[0];
+  return undefined;
+}
+
+function activeStatusBarBackground(hostIsDark: boolean): string | undefined {
+  const workbench = vscode.workspace.getConfiguration("workbench");
+  const autoDetect = vscode.workspace.getConfiguration("window").get<boolean>("autoDetectColorScheme");
+  const theme = autoDetect ? autoDetectedTheme(workbench, hostIsDark) : workbench.get<string>("colorTheme");
+  const customizations = workbench.get<Record<string, unknown>>("colorCustomizations", {});
+  const debugSession = vscode.debug.activeDebugSession;
+  const debugging = !!debugSession && !debugSession.configuration.noDebug;
+  const hasWorkspace = !!(vscode.workspace.workspaceFolders?.length || vscode.workspace.workspaceFile);
+  return statusBarBackground(theme, customizations, debugging, hasWorkspace);
+}
+
 function render(): void {
-  if (!item) return;
   const cfg = getConfig();
   const now = new Date();
-  const hostIsDark = vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark
-    || vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast;
-  const colours = ftColours(cfg.theme, hostIsDark);
-  const status = statusLine(now, cfg);
-  item.text = `$(clock) ${escapeStatusBarText(status)}`;
-  item.accessibilityInformation = { label: `World Clock: ${status}`, role: "button" };
-  item.tooltip = new vscode.MarkdownString(tooltipMarkdown(now, cfg));
-  item.color = cfg.theme === "auto" ? undefined : colours.foreground;
-  item.backgroundColor = undefined;
-  item.show();
+  const kind = vscode.window.activeColorTheme.kind;
+  const hostIsDark = kind === vscode.ColorThemeKind.Dark || kind === vscode.ColorThemeKind.HighContrast;
+  const highContrast = kind === vscode.ColorThemeKind.HighContrast
+    || kind === vscode.ColorThemeKind.HighContrastLight;
+  const perRegion = cfg.regionColors && !highContrast;
+  const background = perRegion ? activeStatusBarBackground(hostIsDark) : undefined;
+  const count = perRegion ? cfg.zones.length : 1;
+  for (const item of items.splice(count)) item.dispose();
+  while (items.length < count) {
+    const index = items.length;
+    const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100 - index / (index + 1));
+    item.command = "worldClock.configure";
+    item.name = "World Clock";
+    items.push(item);
+  }
+  const tooltip = new vscode.MarkdownString(tooltipMarkdown(now, cfg));
+  for (const [index, item] of items.entries()) {
+    const zone = cfg.zones[index];
+    const status = perRegion ? statusClock(now, zone, cfg) : statusLine(now, cfg);
+    item.text = `${index === 0 ? "$(clock) " : ""}${escapeStatusBarText(status)}`;
+    item.accessibilityInformation = { label: `World Clock: ${status}`, role: "button" };
+    item.tooltip = tooltip;
+    item.color = perRegion ? regionColour(zone, hostIsDark, background)
+      : highContrast || cfg.theme === "auto" ? undefined : ftColours(cfg.theme, hostIsDark).foreground;
+    item.show();
+  }
 }
 
 async function configure(): Promise<void> {
@@ -143,6 +195,7 @@ async function configure(): Promise<void> {
       await conf.update("hour12", false, configTarget(conf, "hour12"));
       await conf.update("showSeconds", false, configTarget(conf, "showSeconds"));
       await conf.update("theme", "auto", configTarget(conf, "theme"));
+      await conf.update("regionColors", true, configTarget(conf, "regionColors"));
       break;
     }
     case "settings":
@@ -155,10 +208,6 @@ async function configure(): Promise<void> {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-  item.command = "worldClock.configure";
-  item.name = "World Clock";
-  context.subscriptions.push(item);
   context.subscriptions.push(
     vscode.commands.registerCommand("worldClock.configure", configure),
     vscode.commands.registerCommand("worldClock.refresh", () => {
@@ -171,25 +220,27 @@ export function activate(context: vscode.ExtensionContext): void {
         readConfig();
         render();
         scheduleNextTick();
+      } else if (e.affectsConfiguration("workbench.colorTheme")
+        || e.affectsConfiguration("workbench.colorCustomizations")
+        || e.affectsConfiguration("workbench.preferredDarkColorTheme")
+        || e.affectsConfiguration("workbench.preferredLightColorTheme")
+        || e.affectsConfiguration("window.autoDetectColorScheme")) {
+        render();
       }
     }),
     vscode.window.onDidChangeActiveColorTheme(render),
+    vscode.workspace.onDidChangeWorkspaceFolders(render),
+    vscode.debug.onDidChangeActiveDebugSession(render),
   );
   readConfig();
   render();
   scheduleNextTick();
-  context.subscriptions.push({
-    dispose: () => {
-      if (timer) clearTimeout(timer);
-      timer = undefined;
-      cachedConfig = undefined;
-    },
-  });
+  context.subscriptions.push({ dispose: deactivate });
 }
 
 export function deactivate(): void {
   if (timer) clearTimeout(timer);
   timer = undefined;
   cachedConfig = undefined;
-  item?.dispose();
+  for (const item of items.splice(0)) item.dispose();
 }

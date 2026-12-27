@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import Module from "node:module";
 import { test, TestContext } from "node:test";
 import type { ExtensionContext } from "vscode";
-import { DEFAULT_ZONES } from "../src/clock";
+import { DEFAULT_ZONES, regionColour } from "../src/clock";
 
 const ConfigurationTarget = { Global: 1, Workspace: 2 };
 const customZone = "$(edit) Enter custom IANA time zone...";
@@ -23,13 +23,23 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
     theme: "auto",
   };
   const updates: [string, unknown, number][] = [];
-  const item = {
+  const makeItem = (priority?: number) => ({
+    priority,
     text: "",
+    color: undefined as string | undefined,
+    tooltip: undefined,
     command: undefined,
     accessibilityInformation: undefined as { label: string; role?: string } | undefined,
     show: t.mock.fn(),
     dispose: t.mock.fn(),
-  };
+  });
+  const items: ReturnType<typeof makeItem>[] = [];
+  const workbench: Record<string, unknown> = { colorTheme: "Dark Modern" };
+  const windowSettings: Record<string, unknown> = {};
+  let themeChanged: () => void = () => {};
+  let foldersChanged: () => void = () => {};
+  let debugChanged: () => void = () => {};
+  let configurationChanged: (e: { affectsConfiguration(section: string): boolean }) => void = () => {};
   const pending = new Set<ReturnType<typeof setTimeout>>();
   t.mock.method(globalThis, "setTimeout", () => {
     const id: ReturnType<typeof setTimeout> = Object.create(null);
@@ -41,15 +51,28 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
   });
   const vscode = {
     ConfigurationTarget,
-    ColorThemeKind: { Dark: 2, HighContrast: 3 },
+    ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
     StatusBarAlignment: { Right: 2 },
+    extensions: {
+      all: [{ packageJSON: { contributes: { themes: [
+        { id: "Dark Modern", label: "Dark Modern", uiTheme: "vs-dark" },
+        { id: "Light+", label: "Default Light+", uiTheme: "vs" },
+        { id: "Light Modern", label: "Light Modern", uiTheme: "vs" },
+      ] } } }],
+    },
     MarkdownString: class {
       constructor(readonly value: string) {}
     },
     window: {
       activeColorTheme: { kind: 2 },
-      createStatusBarItem: () => item,
-      onDidChangeActiveColorTheme: () => ({ dispose() {} }),
+      createStatusBarItem: (_alignment: number, priority: number) => {
+        const item = makeItem(priority);
+        items.push(item);
+        return item;
+      },
+      onDidChangeActiveColorTheme: (handler: typeof themeChanged) => {
+        themeChanged = handler; return { dispose() {} };
+      },
       async showQuickPick(items: Pick[]) {
         assert.ok(picks.length, "unexpected quick pick");
         const label = picks.shift();
@@ -68,15 +91,28 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
       },
     },
     workspace: {
-      getConfiguration: () => ({
-        get: (key: string) => workspace[key] ?? global[key],
+      workspaceFolders: [{}] as object[] | undefined,
+      onDidChangeWorkspaceFolders: (handler: typeof foldersChanged) => {
+        foldersChanged = handler; return { dispose() {} };
+      },
+      getConfiguration: (section: string) => ({
+        get: (key: string, fallback?: unknown) => (section === "worldClock"
+          ? workspace[key] ?? global[key] : section === "workbench" ? workbench[key] : windowSettings[key]) ?? fallback,
         inspect: (key: string) => ({ workspaceValue: workspace[key] }),
         async update(key: string, value: unknown, target: number) {
           updates.push([key, value, target]);
           (target === ConfigurationTarget.Workspace ? workspace : global)[key] = value;
         },
       }),
-      onDidChangeConfiguration: () => ({ dispose() {} }),
+      onDidChangeConfiguration: (handler: typeof configurationChanged) => {
+        configurationChanged = handler; return { dispose() {} };
+      },
+    },
+    debug: {
+      activeDebugSession: undefined as { configuration: { noDebug?: boolean } } | undefined,
+      onDidChangeActiveDebugSession: (handler: typeof debugChanged) => {
+        debugChanged = handler; return { dispose() {} };
+      },
     },
     commands: {
       registerCommand(id: string, handler: () => unknown) {
@@ -105,7 +141,27 @@ function setup(t: TestContext, workspace: Record<string, unknown> = {}) {
     assert.equal(picks.length, 0);
     assert.equal(inputs.length, 0);
   }
-  return { extension, subscriptions, commands, item, pending, updates, inputs, validation, configure };
+  return {
+    extension, subscriptions, commands, item: items[0], items, pending, updates, inputs, validation, configure,
+    workbench,
+    windowSettings,
+    setTheme(kind: number, theme = kind === 1 ? "Light Modern" : "Dark Modern") {
+      workbench.colorTheme = theme;
+      vscode.window.activeColorTheme.kind = kind;
+      themeChanged();
+    },
+    settingsChanged(section = "worldClock") {
+      configurationChanged({ affectsConfiguration: candidate => candidate === section });
+    },
+    setDebug(configuration?: { noDebug?: boolean }) {
+      vscode.debug.activeDebugSession = configuration && { configuration };
+      debugChanged();
+    },
+    setWorkspace(hasWorkspace: boolean) {
+      vscode.workspace.workspaceFolders = hasWorkspace ? [{}] : undefined;
+      foldersChanged();
+    },
+  };
 }
 
 test("activation renders an accessible status bar and refresh does not add a second timer", t => {
@@ -151,7 +207,120 @@ test("configure uses each setting's workspace override if present, otherwise glo
     ["hour12", false, ConfigurationTarget.Workspace],
     ["showSeconds", false, ConfigurationTarget.Global],
     ["theme", "auto", ConfigurationTarget.Workspace],
+    ["regionColors", true, ConfigurationTarget.Global],
   ]);
+});
+
+test("renders each clock in configured order and adapts colours on theme or settings changes", t => {
+  const workspace = { regionColors: true, zones: [
+    { zone: "Europe/Dublin", label: "Dublin" },
+    { zone: "UTC", label: "Custom", color: "#7138b7" },
+  ] };
+  const { item, items, setTheme, settingsChanged, extension } = setup(t, workspace);
+  const custom = items[1];
+  assert.equal(items.length, 2);
+  assert.ok(item.priority! > custom.priority!);
+  assert.match(item.text, /^\$\(clock\) Dublin /);
+  assert.match(custom.text, /^Custom /);
+  assert.equal(custom.command, "worldClock.configure");
+  assert.equal(item.tooltip, custom.tooltip);
+  assert.notEqual(item.color, custom.color);
+  assert.equal(custom.color, "#7138b7");
+  setTheme(1);
+  assert.equal(custom.color, "#7138b7");
+  assert.equal(items.length, 2);
+  setTheme(4);
+  assert.equal(item.color, undefined);
+  assert.match(item.text, /Dublin .* · .*Custom /);
+  assert.equal(custom.dispose.mock.callCount(), 1);
+  setTheme(1);
+  assert.equal(items.length, 3);
+  workspace.regionColors = false;
+  settingsChanged();
+  assert.equal(items[2].dispose.mock.callCount(), 1);
+  assert.equal(item.color, undefined);
+  assert.match(item.text, /Dublin .* · .*Custom /);
+  extension.deactivate();
+  assert.equal(item.dispose.mock.callCount(), 1);
+});
+
+test("region colours follow built-in, debugging, no-folder, and customized bar backgrounds", t => {
+  const zone = DEFAULT_ZONES[0];
+  const { item, setTheme, setDebug, setWorkspace, settingsChanged, workbench } = setup(t, { zones: [zone] });
+  const dark = item.color;
+  setDebug({});
+  const darkDebug = item.color;
+  assert.ok(darkDebug);
+  assert.notEqual(darkDebug, dark);
+  setDebug({ noDebug: true });
+  assert.equal(item.color, dark);
+  setDebug();
+  setTheme(1, "Light+");
+  const lightPlus = item.color;
+  assert.ok(lightPlus);
+  setWorkspace(false);
+  assert.notEqual(item.color, lightPlus);
+  workbench.colorCustomizations = {
+    "statusBar.noFolderBackground": "#fff",
+    "[Light*][Dark Modern]": { "statusBar.noFolderBackground": "#000F" },
+    "statusBar.debuggingBackground": "#fafafa",
+  };
+  settingsChanged("workbench.colorCustomizations");
+  assert.equal(item.color, "#f5a623");
+  setDebug({});
+  assert.notEqual(item.color, "#f5a623");
+  setDebug();
+  setTheme(1, "Third-party light");
+  assert.notEqual(item.color, "#f5a623");
+  setWorkspace(true);
+  assert.equal(item.color, regionColour(zone, false, undefined));
+});
+
+test("auto-detected themes use the active kind, even when system preferences are swapped", t => {
+  const zone = DEFAULT_ZONES[0];
+  const { item, setTheme, settingsChanged, workbench, windowSettings } = setup(t, { zones: [zone] });
+  setTheme(1, "Light+");
+  const lightPlus = item.color;
+  assert.ok(lightPlus);
+  assert.notEqual(lightPlus, "#f5a623");
+  workbench.preferredDarkColorTheme = "Light+";
+  workbench.preferredLightColorTheme = "Dark Modern";
+  windowSettings.autoDetectColorScheme = true;
+  settingsChanged("window.autoDetectColorScheme");
+  assert.equal(item.color, lightPlus);
+
+  workbench.preferredLightColorTheme = "Light Modern";
+  settingsChanged("workbench.preferredLightColorTheme");
+  assert.equal(item.color, regionColour(zone, false, undefined));
+  assert.notEqual(item.color, lightPlus);
+  workbench.colorCustomizations = {
+    "statusBar.background": "#007acc",
+    "[Light Modern]": { "statusBar.background": "#ffffff" },
+  };
+  settingsChanged("workbench.colorCustomizations");
+  assert.equal(item.color, lightPlus);
+
+  workbench.preferredLightColorTheme = "Light+";
+  settingsChanged("workbench.preferredLightColorTheme");
+  assert.equal(item.color, lightPlus);
+});
+
+test("UI-only auto theme preferences keep default accents and exact overrides when the background is unknown", t => {
+  const zone = DEFAULT_ZONES[0];
+  const custom = { ...zone, color: "#FFFFFF" };
+  const { item, items, setTheme, settingsChanged, workbench, windowSettings } =
+    setup(t, { zones: [zone, custom] });
+  workbench.preferredDarkColorTheme = "UI-only dark theme";
+  workbench.preferredLightColorTheme = "UI-only light theme";
+  windowSettings.autoDetectColorScheme = true;
+  settingsChanged("window.autoDetectColorScheme");
+  assert.equal(item.color, regionColour(zone, true, "#262626"));
+  assert.equal(items[1].color, custom.color);
+  setTheme(1);
+  assert.equal(item.color, regionColour(zone, false, "#e0e0e0"));
+  assert.equal(items[1].color, custom.color);
+  setTheme(4);
+  assert.equal(item.color, undefined);
 });
 
 test("adding a validated custom zone preserves spacing in existing workspace labels", async t => {
