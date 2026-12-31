@@ -16,7 +16,7 @@ Defaults: **Bangalore** (Asia/Kolkata), **Dublin** (Europe/Dublin),
 World Clock requires VS Code 1.85 or later.
 
 - **Marketplace:** Install [World Clock by sumoward](https://marketplace.visualstudio.com/items?itemName=sumoward.world-clock) from the Extensions view, or run `code --install-extension sumoward.world-clock`.
-- **Local build:** Use Node.js 22 (as in CI). From the repository root, run `npm ci && npm run package` to create `world-clock-1.2.0.vsix`. Choose **Extensions → … → Install from VSIX…** or run `code --install-extension world-clock-1.2.0.vsix`.
+- **Local build:** Use Node.js 22 (as in CI). From the repository root, run `npm ci && npm run package` to create `world-clock-1.2.1.vsix`. Choose **Extensions → … → Install from VSIX…** or run `code --install-extension world-clock-1.2.1.vsix`.
 
 ## Develop
 1. Run `npm ci` with Node.js 22.
@@ -26,8 +26,9 @@ World Clock requires VS Code 1.85 or later.
 ## Publish (Marketplace)
 See the [publishing guide](docs/publish.md) for command-line publishing and manual VSIX upload.
 
-MIT licence. Part of the World Clock family:
 [JetBrains](https://github.com/sumoward/world-clock-jetbrains) ·
 [Chrome](https://github.com/sumoward/world-clock-chrome) ·
 [Omarchy](https://github.com/sumoward/omarchy-world-clock) ·
 [Herdr](https://github.com/sumoward/world-clock-herdr)
+
+World Clock family: [VS Code](https://github.com/sumoward/world-clock-vscode) · [JetBrains](https://github.com/sumoward/world-clock-jetbrains) · [Herdr](https://github.com/sumoward/world-clock-herdr) · [Chrome](https://github.com/sumoward/world-clock-chrome) · [Omarchy](https://github.com/sumoward/omarchy-world-clock).
